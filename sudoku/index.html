@@ -46,6 +46,12 @@
   --glint: rgba(255, 255, 255, .85);
   --stampc: #b8322a;
   --gold: #c08a12;
+  --h-area: #d5e2f8;
+  --h-focus: #2f8f57;
+  --h-focus-fg: #ffffff;
+  --h-focus-text: #23784a;
+  --h-target: #f5e5c0;
+  --h-frame: #2346b0;
   --display: "Big Shoulders Display", "Arial Narrow", Impact, sans-serif;
   --sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
@@ -57,6 +63,7 @@
     --err: #ff8a7f; --err-bg: #4a2522; --btn: #222932; --btn-hover: #2b333d;
     --head: #2a3440; --head-fg: #dfe4e8; --pick: #2f4470; --pick-line: #5f7fc4;
     --reward: rgba(255, 214, 90, .34); --glint: rgba(255, 236, 170, .45); --stampc: #ff8a7f; --gold: #f2c14e;
+    --h-area: #273a5c; --h-focus: #2f7a4d; --h-focus-fg: #eafff1; --h-focus-text: #74d39c; --h-target: #5c4a22; --h-frame: #94b3ff;
     color-scheme: dark;
   }
 }
@@ -66,6 +73,7 @@
   --err: #ff8a7f; --err-bg: #4a2522; --btn: #222932; --btn-hover: #2b333d;
     --head: #2a3440; --head-fg: #dfe4e8; --pick: #2f4470; --pick-line: #5f7fc4;
     --reward: rgba(255, 214, 90, .34); --glint: rgba(255, 236, 170, .45); --stampc: #ff8a7f; --gold: #f2c14e;
+    --h-area: #273a5c; --h-focus: #2f7a4d; --h-focus-fg: #eafff1; --h-focus-text: #74d39c; --h-target: #5c4a22; --h-frame: #94b3ff;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -278,6 +286,33 @@ h1 { font-family: var(--display); font-weight: 800; font-size: clamp(2.4rem, 7vw
 .dlg-note { margin: 0; font-size: .8rem; color: var(--muted); }
 #stats-reset { justify-self: start; }
 @media (max-width: 420px) { .tools .btn span { display: none; } .tools .btn { padding: 6px 10px; } }
+/* Hilfe in Schritten */
+.cell.h-area { background: var(--h-area); }
+.cell.h-target { background: var(--h-target); }
+.cell.h-focus { background: var(--h-focus); color: var(--h-focus-fg); }
+.cell.h-focus .notes { color: var(--h-focus-fg); }
+.h-show { color: var(--user); opacity: .8; animation: hShow .3s ease-out both; }
+@keyframes hShow { from { opacity: 0; transform: scale(.6); } }
+.notes .k { color: var(--h-focus-text); font-weight: 700; }
+.cell.h-focus .notes .k { color: var(--h-focus-fg); }
+.notes .x { color: var(--err); font-weight: 700; text-decoration: line-through; text-decoration-thickness: 2px; }
+.cell.h-focus .notes .x { color: var(--h-focus-fg); opacity: .6; }
+.hint-frame { position: absolute; border: 3px solid var(--h-frame); border-radius: 5px; box-shadow: 0 4px 18px rgba(0, 0, 0, .28); pointer-events: none; z-index: 4; transition: left .2s, top .2s, width .2s, height .2s; }
+.hintbox { margin-top: 14px; background: var(--sheet); border: 2px solid var(--ink); padding: 12px 16px; display: grid; gap: 10px; }
+.hint-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.hint-head h3 { margin: 0; font-family: var(--display); font-weight: 800; font-size: 1.7rem; letter-spacing: .04em; text-transform: uppercase; line-height: 1; }
+.hint-x { min-height: 34px; padding: 4px 10px; font-size: 1.1rem; }
+.hint-text { margin: 0; font-size: 1.02rem; line-height: 1.5; min-height: 4.5em; }
+.hint-text .hf { color: var(--h-focus-text); }
+.hint-text .hb { color: var(--h-frame); }
+.hint-nav { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; }
+.hint-nav #hint-prev { justify-self: start; }
+.hint-nav #hint-next { justify-self: end; min-width: 7.5rem; }
+.hint-nav #hint-prev[disabled] { visibility: hidden; }
+.dots { display: flex; gap: 8px; }
+.dots span { width: 9px; height: 9px; border-radius: 50%; background: var(--line); }
+.dots span.on { background: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .h-show { animation: none; } .hint-frame { transition: none; } }
 #confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 50; }
 @media (prefers-reduced-motion: reduce) { .cell { transition: none; } .cell.pop { animation: none; } }
 </style>
@@ -303,6 +338,7 @@ h1 { font-family: var(--display); font-weight: 800; font-size: clamp(2.4rem, 7vw
           <button class="btn primary" id="win-new" type="button">Nächstes Blatt</button>
         </div>
       </div>
+      <div class="hint-frame" id="hint-frame" hidden></div>
       <div class="pause" id="pause-ov" hidden>
         <div class="win-card">
           <h2>Pause</h2>
@@ -313,6 +349,15 @@ h1 { font-family: var(--display); font-weight: 800; font-size: clamp(2.4rem, 7vw
     </div>
     <div class="coords"><span>Reihen A bis I</span><span>Spalten 1 bis 9</span></div>
     <div class="pad" id="pad" aria-label="Ziffern"></div>
+    <div class="hintbox" id="hintbox" role="region" aria-label="Hilfe" hidden>
+      <div class="hint-head"><h3 id="hint-title">Hilfe</h3><button type="button" class="btn hint-x" id="hint-x" aria-label="Hilfe schließen" title="Schließen (Esc)">×</button></div>
+      <p class="hint-text" id="hint-text" aria-live="polite"></p>
+      <div class="hint-nav">
+        <button type="button" class="btn" id="hint-prev">‹ Zurück</button>
+        <span class="dots" id="hint-dots" aria-hidden="true"></span>
+        <button type="button" class="btn primary" id="hint-next">Weiter ›</button>
+      </div>
+    </div>
   </div>
 
   <div class="panel" id="panel">
@@ -340,7 +385,7 @@ h1 { font-family: var(--display); font-weight: 800; font-size: clamp(2.4rem, 7vw
       <label class="toggle" for="show-err"><input type="checkbox" id="show-err" checked>Fehler sofort anzeigen</label>
     </div>
 
-    <p class="keys"><kbd>1</kbd> bis <kbd>9</kbd> eintragen · Pfeiltasten bewegen · <kbd>N</kbd> Notizen · <kbd>H</kbd> Hinweis · <kbd>P</kbd> Pause · <kbd>Entf</kbd> löschen · <kbd>Strg</kbd>+<kbd>Z</kbd> zurück</p>
+    <p class="keys"><kbd>1</kbd> bis <kbd>9</kbd> eintragen · Pfeiltasten bewegen · <kbd>N</kbd> Notizen · <kbd>H</kbd> Hinweis, darin <kbd>←</kbd> <kbd>→</kbd> blättern und <kbd>Esc</kbd> schließen · <kbd>P</kbd> Pause · <kbd>Entf</kbd> löschen · <kbd>Strg</kbd>+<kbd>Z</kbd> zurück</p>
   </div>
 </div>
 
@@ -582,11 +627,12 @@ h1 { font-family: var(--display); font-weight: 800; font-size: clamp(2.4rem, 7vw
   }
   async function newGame(level) {
     if (busy) return;
+    if (H) closeHint(true);
     setBusy(true);
     await new Promise(r => setTimeout(r, 30));
     const { puzzle, solution, tier } = await generate(level);
     S = {
-      level, tier, puzzle, solution, grid: puzzle.slice(), notes: new Array(81).fill(0),
+      level, tier, puzzle, solution, grid: puzzle.slice(), notes: new Array(81).fill(0), elim: new Array(81).fill(0),
       sel: -1, notesMode: false, seconds: 0, mistakes: 0, hints: 0, done: false, rewards: 0,
       sheet: String(1000 + ((Math.random() * 9000) | 0))
     };
@@ -600,18 +646,18 @@ h1 { font-family: var(--display); font-weight: 800; font-size: clamp(2.4rem, 7vw
   }
 
   function pushHistory() {
-    history.push({ grid: S.grid.slice(), notes: S.notes.slice() });
+    history.push({ grid: S.grid.slice(), notes: S.notes.slice(), elim: S.elim ? S.elim.slice() : null });
     if (history.length > 300) history.shift();
   }
 
   function select(i) {
-    if (!S || busy || paused) return;
+    if (!S || busy || paused || H) return;
     S.sel = i;
     render();
   }
 
   function input(d) {
-    if (!S || busy || paused) return;
+    if (!S || busy || paused || H) return;
     const i = S.sel;
     if (S.done || i < 0 || S.puzzle[i]) return;
     if (S.notesMode) {
@@ -632,7 +678,7 @@ h1 { font-family: var(--display); font-weight: 800; font-size: clamp(2.4rem, 7vw
   }
 
   function erase() {
-    if (!S || busy || paused) return;
+    if (!S || busy || paused || H) return;
     const i = S.sel;
     if (S.done || i < 0 || S.puzzle[i] || (!S.grid[i] && !S.notes[i])) return;
     pushHistory();
@@ -641,31 +687,369 @@ h1 { font-family: var(--display); font-weight: 800; font-size: clamp(2.4rem, 7vw
   }
 
   function undo() {
-    if (!S || busy || paused) return;
+    if (!S || busy || paused || H) return;
     if (S.done || !history.length) return;
     const h = history.pop();
     S.grid = h.grid; S.notes = h.notes;
+    if (h.elim) S.elim = h.elim;
     afterChange();
   }
 
-  function hint() {
-    if (!S || busy || paused || S.done) return;
-    let i = S.sel;
-    if (i < 0 || S.grid[i] === S.solution[i]) {
-      const open = [];
-      for (let k = 0; k < 81; k++) if (S.grid[k] !== S.solution[k]) open.push(k);
-      if (!open.length) return;
-      i = open[(Math.random() * open.length) | 0];
+  // Hilfe: sucht den nächsten herleitbaren Zug im aktuellen Stand und erklärt ihn in Schritten.
+  // Reihenfolge: falsche Ziffer, letzte freie Zelle, letzte Zelle, einzige Ziffer,
+  // dann Ausschlüsse (Block-Linie, Paare, Drillinge, X-Wing), zuletzt Aufdecken.
+  // Ausschlüsse merkt sich S.elim je Zelle als Bitmaske, damit sie beim nächsten Hinweis gelten.
+  let H = null;
+  const UNIT_TXT = [
+    n => ({ dat: "dieser Reihe", acc: "diese Reihe", gen: "dieser Reihe", name: "Reihe " + ROWS[n], pl: "Reihen" }),
+    n => ({ dat: "dieser Spalte", acc: "diese Spalte", gen: "dieser Spalte", name: "Spalte " + (n + 1), pl: "Spalten" }),
+    n => ({ dat: "diesem Block", acc: "diesen Block", gen: "dieses Blocks", name: "Block " + BOX_NAMES[n], pl: "Blöcke" })
+  ];
+  const ut = u => UNIT_TXT[u % 3]((u / 3) | 0);
+  const rowU = r => r * 3, colU = c => c * 3 + 1, boxU = b => b * 3 + 2;
+  const hf = t => '<b class="hf">' + t + "</b>";
+  const hb = t => '<b class="hb">' + t + "</b>";
+  const NUM = ["", "eine", "zwei", "drei", "vier"];
+  const digitsOf = m => { const a = []; for (let d = 1; d <= 9; d++) if (m & (1 << d)) a.push(d); return a; };
+  const listD = a => a.length === 1 ? String(a[0]) : a.slice(0, -1).join(", ") + " und " + a[a.length - 1];
+  const sees = (a, b) => a !== b && (RI[a] === RI[b] || CI[a] === CI[b] || BI[a] === BI[b]);
+  const uniq = (...ls) => [...new Set(ls.flat())];
+  const page = p => Object.assign({ focus: [], areas: [], frame: null, target: -1, show: 0, marks: {} }, p);
+  function eachCombo(arr, n, f) {
+    const pick = [];
+    return (function rec(s) {
+      if (pick.length === n) return f(pick.slice());
+      for (let k = s; k < arr.length; k++) { pick.push(arr[k]); if (rec(k + 1)) return true; pick.pop(); }
+      return false;
+    })(0);
+  }
+  function candidates(useElim) {
+    const c = new Array(81).fill(0);
+    for (let i = 0; i < 81; i++) if (!S.grid[i]) {
+      let m = 0x3FE;
+      for (const p of PEERS[i]) if (S.grid[p]) m &= ~(1 << S.grid[p]);
+      if (useElim) m &= ~(S.elim[i] || 0);
+      c[i] = m;
     }
+    return c;
+  }
+
+  function findHint() {
+    return hintError() || hintSingles(false) || (S.elim.some(m => m) && hintSingles(true)) || hintElim() || hintReveal();
+  }
+
+  function hintError() {
+    const wrong = [];
+    for (let i = 0; i < 81; i++) if (S.grid[i] && !S.puzzle[i] && S.grid[i] !== S.solution[i]) wrong.push(i);
+    if (!wrong.length) return null;
+    let t = wrong[0], c0 = -1;
+    for (const w of wrong) { const c = PEERS[w].find(p => S.grid[p] === S.grid[w]); if (c !== undefined) { t = w; c0 = c; break; } }
+    const v = S.grid[t], more = wrong.length - 1;
+    let text, areas = [];
+    if (c0 >= 0) {
+      const u = RI[c0] === RI[t] ? rowU(RI[t]) : CI[c0] === CI[t] ? colU(CI[t]) : boxU(BI[t]);
+      const where = u % 3 === 0 ? "in derselben Reihe" : u % 3 === 1 ? "in derselben Spalte" : "im selben Block";
+      text = "Die " + v + " in " + hb("dieser Zelle") + " kommt " + where + " schon vor, in " + hf("dieser Zelle") + ".";
+      areas = UNITS[u];
+    } else text = "Die " + v + " in " + hb("dieser Zelle") + " verträgt sich zwar mit Reihe, Spalte und Block, gehört aber nicht zur Lösung.";
+    if (more) text += more === 1 ? " Auf dem Blatt steht noch eine weitere falsche Ziffer." : " Auf dem Blatt stehen noch " + more + " weitere falsche Ziffern.";
+    const focus = c0 >= 0 ? [c0] : [];
+    return { title: "Falsche Ziffer", act: { type: "erase", i: t }, pages: [
+      page({ text, focus, areas, frame: [t], target: t }),
+      page({ text: "Die falsche Ziffer muss weg. Mit „Fertig“ wird sie gelöscht.", focus, areas, frame: [t], target: t })
+    ] };
+  }
+
+  function hintSingles(useElim) {
+    const cand = candidates(useElim);
+    if (!useElim) for (let u = 0; u < 27; u++) {
+      const open = UNITS[u].filter(k => !S.grid[k]);
+      if (open.length === 1) return hintFull(u, open[0]);
+    }
+    for (const type of [2, 0, 1]) for (let n = 0; n < 9; n++) {
+      const u = n * 3 + type, cells = UNITS[u];
+      for (let d = 1; d <= 9; d++) {
+        if (cells.some(k => S.grid[k] === d)) continue;
+        const pos = cells.filter(k => cand[k] & (1 << d));
+        if (pos.length === 1 && S.solution[pos[0]] === d) return hintHidden(u, d, pos[0]);
+      }
+    }
+    for (let i = 0; i < 81; i++) if (!S.grid[i] && popc(cand[i]) === 1) {
+      const d = 31 - Math.clz32(cand[i]);
+      if (S.solution[i] === d) return hintNaked(i, d);
+    }
+    return null;
+  }
+
+  function hintFull(u, t) {
+    const v = S.solution[t], T = ut(u), cells = UNITS[u];
+    return { title: "Letzte freie Zelle", act: { type: "place", i: t, d: v }, pages: [
+      page({ text: "Achte auf " + hb(T.acc) + ".", areas: cells, frame: cells }),
+      page({ text: "In " + hb(T.dat) + " ist nur noch eine Zelle frei. Von den Ziffern 1 bis 9 fehlt nur noch die " + v + ".", areas: cells, frame: cells, target: t }),
+      page({ text: "Also muss in diese Zelle die " + v + " eingetragen werden.", areas: cells, frame: cells, target: t, show: v })
+    ] };
+  }
+
+  function hintHidden(u, d, t) {
+    const T = ut(u);
+    const rest = UNITS[u].filter(k => k !== t && !S.grid[k]);
+    const xs = [];
+    for (let k = 0; k < 81; k++) if (S.grid[k] === d) xs.push(k);
+    let open = rest.filter(e => xs.some(x => sees(x, e)));
+    const struck = rest.filter(e => !xs.some(x => sees(x, e)));
+    const focus = [], areas = new Set();
+    while (open.length) {
+      let best = -1, bn = 0;
+      for (const x of xs) { const n = open.filter(e => sees(x, e)).length; if (n > bn) { bn = n; best = x; } }
+      focus.push(best);
+      for (const e of open.filter(e => sees(best, e))) {
+        const line = RI[best] === RI[e] ? UNITS[rowU(RI[best])] : CI[best] === CI[e] ? UNITS[colU(CI[best])] : UNITS[boxU(BI[best])];
+        for (const k of line) areas.add(k);
+      }
+      open = open.filter(e => !sees(best, e));
+    }
+    const marks = {};
+    for (const e of struck) marks[e] = [{ d, c: "x" }];
+    const A = [...areas], A2 = uniq(A, UNITS[u]);
+    let t1 = focus.length ? "Achte auf " + hf(focus.length > 1 ? "diese Zellen" : "diese Zelle") + " und die hervorgehobenen Bereiche." : "Achte auf " + hb(T.acc) + ".";
+    if (struck.length) t1 += " Durchgestrichene Möglichkeiten stammen aus früheren Hinweisen.";
+    return { title: "Letzte Zelle", act: { type: "place", i: t, d }, pages: [
+      page({ text: t1, focus, areas: A, marks }),
+      page({ text: "In " + hb(T.dat) + " gibt es nur noch eine Zelle, die die " + d + " enthalten kann.", focus, areas: A2, frame: UNITS[u], target: t, marks }),
+      page({ text: "Da es die einzige Möglichkeit ist, muss in diese Zelle die " + d + " eingetragen werden.", focus, areas: A2, frame: UNITS[u], target: t, show: d, marks })
+    ] };
+  }
+
+  function hintNaked(t, v) {
+    const by = {};
+    for (const p of PEERS[t]) { const g = S.grid[p]; if (g && !(g in by)) by[g] = p; }
+    const others = [1, 2, 3, 4, 5, 6, 7, 8, 9].filter(d => d !== v);
+    const seen = others.filter(d => d in by), struck = others.filter(d => !(d in by));
+    const focus = seen.map(d => by[d]);
+    const areas = uniq(UNITS[rowU(RI[t])], UNITS[colU(CI[t])], UNITS[boxU(BI[t])]);
+    const marks = struck.length ? { [t]: struck.map(d => ({ d, c: "x" })) } : {};
+    let t2 = "Reihe " + ROWS[RI[t]] + ", Spalte " + (CI[t] + 1) + " und der Block " + BOX_NAMES[BI[t]] + " enthalten zusammen schon die Ziffern " + listD(seen) + ".";
+    if (struck.length) t2 += " Die " + listD(struck) + (struck.length > 1 ? " sind" : " ist") + " durch frühere Hinweise gestrichen.";
+    t2 += " Für " + hb("diese Zelle") + " bleibt nur eine Ziffer übrig.";
+    return { title: "Einzige Ziffer", act: { type: "place", i: t, d: v }, pages: [
+      page({ text: "Achte auf " + hf(focus.length > 1 ? "diese Zellen" : "diese Zelle") + " und die hervorgehobenen Bereiche.", focus, areas, marks }),
+      page({ text: t2, focus, areas, frame: [t], target: t, marks }),
+      page({ text: "Also muss in diese Zelle die " + v + " eingetragen werden.", focus, areas, frame: [t], target: t, show: v })
+    ] };
+  }
+
+  function hintElim() {
+    const cand = candidates(true);
+    // Streicht nur, was wirklich Möglichkeit ist; eine Lösungsziffer wird nie gestrichen
+    const elimMap = list => {
+      const m = {};
+      let any = false;
+      for (const [i, bits] of list) {
+        const b = bits & cand[i];
+        if (!b) continue;
+        if (b & (1 << S.solution[i])) return null;
+        m[i] = (m[i] || 0) | b; any = true;
+      }
+      return any ? m : null;
+    };
+    const keep = (cs, mask) => { const mk = {}; for (const k of cs) mk[k] = digitsOf(cand[k] & mask).map(d => ({ d, c: "k" })); return mk; };
+    const withDel = (base, mp) => {
+      const mk = Object.assign({}, base);
+      for (const i in mp) mk[i] = (mk[i] || []).concat(digitsOf(mp[i]).map(d => ({ d, c: "x" })));
+      return mk;
+    };
+    const step = (title, mp, pages) => ({ title, act: { type: "elim", map: mp }, pages });
+
+    // Block-Linien-Ausschluss: im Block nur auf einer Linie
+    for (let b = 0; b < 9; b++) for (let d = 1; d <= 9; d++) {
+      const bit = 1 << d, box = UNITS[boxU(b)], cs = box.filter(k => cand[k] & bit);
+      if (cs.length < 2) continue;
+      for (const [idx, lu] of [[RI, rowU], [CI, colU]]) {
+        if (!cs.every(k => idx[k] === idx[cs[0]])) continue;
+        const u = lu(idx[cs[0]]), L = ut(u).name;
+        const mp = elimMap(UNITS[u].filter(k => BI[k] !== b).map(k => [k, bit]));
+        if (!mp) continue;
+        const mk = keep(cs, bit);
+        return step("Block und Linie", mp, [
+          page({ text: "Achte darauf, wo die " + d + " in " + hb("diesem Block") + " noch stehen kann.", focus: cs, areas: box, frame: box, marks: mk }),
+          page({ text: "In diesem Block kann die " + d + " nur in " + hf("diesen Zellen") + " stehen. Sie liegen alle in " + L + ". Die " + d + " dieses Blocks steht also auf jeden Fall in " + L + ".", focus: cs, areas: uniq(box, UNITS[u]), frame: box, marks: mk }),
+          page({ text: "Deshalb kann die " + d + " im übrigen Teil von " + hb(L) + " nicht stehen. Sie wird in diesen Zellen gestrichen.", focus: cs, areas: uniq(box, UNITS[u]), frame: UNITS[u], marks: withDel(mk, mp) })
+        ]);
+      }
+    }
+    // Linie und Block: auf der Linie nur in einem Block
+    for (const type of [0, 1]) for (let n = 0; n < 9; n++) {
+      const u = n * 3 + type, T = ut(u);
+      for (let d = 1; d <= 9; d++) {
+        const bit = 1 << d, cs = UNITS[u].filter(k => cand[k] & bit);
+        if (cs.length < 2 || !cs.every(k => BI[k] === BI[cs[0]])) continue;
+        const b = BI[cs[0]], box = UNITS[boxU(b)];
+        const mp = elimMap(box.filter(k => !UNITS[u].includes(k)).map(k => [k, bit]));
+        if (!mp) continue;
+        const mk = keep(cs, bit);
+        return step("Linie und Block", mp, [
+          page({ text: "Achte darauf, wo die " + d + " in " + hb(T.dat) + " noch stehen kann.", focus: cs, areas: UNITS[u], frame: UNITS[u], marks: mk }),
+          page({ text: "In " + T.dat + " kann die " + d + " nur in " + hf("diesen Zellen") + " stehen. Sie liegen alle im Block " + BOX_NAMES[b] + ". Die " + d + " " + T.gen + " steht also auf jeden Fall in diesem Block.", focus: cs, areas: uniq(UNITS[u], box), frame: UNITS[u], marks: mk }),
+          page({ text: "Deshalb kann die " + d + " im übrigen Teil " + hb("dieses Blocks") + " nicht stehen. Sie wird in diesen Zellen gestrichen.", focus: cs, areas: uniq(UNITS[u], box), frame: box, marks: withDel(mk, mp) })
+        ]);
+      }
+    }
+    // Paare und Drillinge, erst offen, dann versteckt
+    for (const n of [2, 3]) {
+      for (let u = 0; u < 27; u++) {
+        const T = ut(u), open = UNITS[u].filter(k => !S.grid[k]);
+        if (open.length <= n) continue;
+        let res = null;
+        eachCombo(open.filter(k => popc(cand[k]) >= 2 && popc(cand[k]) <= n), n, cs => {
+          let m = 0;
+          for (const k of cs) m |= cand[k];
+          if (popc(m) !== n) return false;
+          const mp = elimMap(open.filter(k => !cs.includes(k)).map(k => [k, m]));
+          if (mp) res = { cs, m, mp };
+          return !!res;
+        });
+        if (res) {
+          const ds = digitsOf(res.m), mk = keep(res.cs, res.m), cells = UNITS[u];
+          return step(n === 2 ? "Nacktes Paar" : "Nackter Drilling", res.mp, [
+            page({ text: "Achte auf " + hf("diese " + NUM[n] + " Zellen") + " in " + hb(T.dat) + ".", focus: res.cs, areas: cells, frame: cells, marks: mk }),
+            page({ text: "Diese " + NUM[n] + " Zellen können nur noch die Ziffern " + listD(ds) + " enthalten. Die " + NUM[n] + " Ziffern verteilen sich also genau auf diese Zellen.", focus: res.cs, areas: cells, frame: cells, marks: mk }),
+            page({ text: "Deshalb können die " + listD(ds) + " in den übrigen Zellen " + T.gen + " nicht stehen. Sie werden dort gestrichen.", focus: res.cs, areas: cells, frame: cells, marks: withDel(mk, res.mp) })
+          ]);
+        }
+      }
+      for (let u = 0; u < 27; u++) {
+        const T = ut(u), open = UNITS[u].filter(k => !S.grid[k]);
+        if (open.length <= n) continue;
+        const digits = [];
+        for (let d = 1; d <= 9; d++) { const c = open.filter(k => cand[k] & (1 << d)).length; if (c >= 2 && c <= n) digits.push(d); }
+        let res = null;
+        eachCombo(digits, n, ds => {
+          let m = 0;
+          for (const d of ds) m |= 1 << d;
+          const cs = open.filter(k => cand[k] & m);
+          if (cs.length !== n) return false;
+          const mp = elimMap(cs.map(k => [k, ~m & 0x3FE]));
+          if (mp) res = { cs, m, ds, mp };
+          return !!res;
+        });
+        if (res) {
+          const mk = keep(res.cs, res.m), cells = UNITS[u];
+          return step(n === 2 ? "Verstecktes Paar" : "Versteckter Drilling", res.mp, [
+            page({ text: "Achte darauf, wo die " + listD(res.ds) + " in " + hb(T.dat) + " noch stehen können.", focus: res.cs, areas: cells, frame: cells, marks: mk }),
+            page({ text: "Die " + listD(res.ds) + " können in " + T.dat + " nur in " + hf("diesen " + NUM[n] + " Zellen") + " stehen. Die Zellen sind damit für diese Ziffern reserviert.", focus: res.cs, areas: cells, frame: cells, marks: mk }),
+            page({ text: "Deshalb kann in diesen Zellen keine andere Ziffer stehen. Die übrigen Möglichkeiten werden gestrichen.", focus: res.cs, areas: cells, frame: cells, marks: withDel(mk, res.mp) })
+          ]);
+        }
+      }
+    }
+    // X-Wing
+    for (let d = 1; d <= 9; d++) {
+      const bit = 1 << d;
+      for (const [lt, ct] of [[0, 1], [1, 0]]) {
+        const cross = k => lt === 0 ? CI[k] : RI[k];
+        const pos = [];
+        for (let n = 0; n < 9; n++) {
+          const cs = UNITS[n * 3 + lt].filter(k => cand[k] & bit);
+          if (cs.length === 2) pos.push([n, cs]);
+        }
+        for (let a = 0; a < pos.length; a++) for (let z = a + 1; z < pos.length; z++) {
+          const [n1, c1] = pos[a], [n2, c2] = pos[z];
+          if (cross(c1[0]) !== cross(c2[0]) || cross(c1[1]) !== cross(c2[1])) continue;
+          const q = [cross(c1[0]), cross(c1[1])], corners = c1.concat(c2);
+          const crossCells = uniq(UNITS[q[0] * 3 + ct], UNITS[q[1] * 3 + ct]);
+          const mp = elimMap(crossCells.filter(k => !corners.includes(k)).map(k => [k, bit]));
+          if (!mp) continue;
+          const L1 = ut(n1 * 3 + lt), L2 = ut(n2 * 3 + lt), C1 = ut(q[0] * 3 + ct), C2 = ut(q[1] * 3 + ct);
+          const lines = uniq(UNITS[n1 * 3 + lt], UNITS[n2 * 3 + lt]), mk = keep(corners, bit);
+          return step("X-Wing", mp, [
+            page({ text: "Achte darauf, wo die " + d + " in " + hb(L1.name) + " und " + hb(L2.name) + " noch stehen kann.", focus: corners, areas: lines, marks: mk }),
+            page({ text: "In beiden " + L1.pl + " kann die " + d + " nur in " + C1.name + " oder " + C2.name + " stehen. Die beiden " + PLURAL[d] + " liegen also über Eck in " + hf("diesen vier Zellen") + ", je eine in " + C1.name + " und in " + C2.name + ".", focus: corners, areas: uniq(lines, crossCells), marks: mk }),
+            page({ text: "Deshalb kann die " + d + " im übrigen Teil von " + C1.name + " und " + C2.name + " nicht stehen. Sie wird in diesen Zellen gestrichen.", focus: corners, areas: uniq(lines, crossCells), marks: withDel(mk, mp) })
+          ]);
+        }
+      }
+    }
+    return null;
+  }
+
+  function hintReveal() {
+    const cand = candidates(true);
+    let t = -1;
+    for (let i = 0; i < 81; i++) if (!S.grid[i] && (t < 0 || popc(cand[i]) < popc(cand[t]))) t = i;
+    if (t < 0) return null;
+    const v = S.solution[t];
+    return { title: "Aufdecken", act: { type: "place", i: t, d: v }, pages: [
+      page({ text: "Mit den Techniken der Hilfe lässt sich hier kein Zug herleiten. Die Hilfe deckt deshalb " + hb("diese Zelle") + " auf.", frame: [t], target: t }),
+      page({ text: "In diese Zelle gehört die " + v + ".", frame: [t], target: t, show: v })
+    ] };
+  }
+
+  function openHint() {
+    if (!S || busy || paused || S.done || H) return;
+    if (!Array.isArray(S.elim) || S.elim.length !== 81) S.elim = new Array(81).fill(0);
+    const h = findHint();
+    if (!h) return;
+    H = Object.assign(h, { page: 0 });
+    for (const e of [...$("log").children]) { e.classList.add("out"); setTimeout(() => e.remove(), 450); }
+    render();
+    $("hint-next").focus({ preventScroll: true });
+    // Spielfeld und Hilfefenster gemeinsam ins Bild bringen, das Spielfeld hat Vorrang
+    const top = boardEl.getBoundingClientRect().top, bottom = $("hintbox").getBoundingClientRect().bottom;
+    if (top < 0 || bottom > innerHeight) {
+      const dy = bottom - top + 16 <= innerHeight ? Math.max(top - 8, bottom - innerHeight + 8) : top - 8;
+      scrollBy({ top: dy, behavior: reduced() ? "auto" : "smooth" });
+    }
+  }
+  function closeHint(silent) {
+    if (!H) return;
+    H = null;
+    if (!silent) { render(); $("a-hint").focus({ preventScroll: true }); }
+  }
+  function hintPrev() { if (H && H.page > 0) { H.page--; render(); } }
+  function hintNext() {
+    if (!H) return;
+    if (H.page < H.pages.length - 1) { H.page++; render(); if (H.page === H.pages.length - 1) $("hint-next").focus({ preventScroll: true }); return; }
+    finishHint();
+  }
+  function finishHint() {
+    const a = H.act;
+    H = null;
     pushHistory();
-    S.grid[i] = S.solution[i];
-    S.notes[i] = 0;
-    for (const p of PEERS[i]) S.notes[p] &= ~(1 << S.grid[i]);
+    if (a.type === "erase") {
+      S.grid[a.i] = 0; S.notes[a.i] = 0; S.sel = a.i;
+    } else if (a.type === "place") {
+      S.grid[a.i] = a.d; S.notes[a.i] = 0; S.elim[a.i] = 0; S.sel = a.i;
+      for (const p of PEERS[a.i]) S.notes[p] &= ~(1 << a.d);
+      pop(a.i);
+    } else {
+      for (const k in a.map) {
+        const i = +k, bits = a.map[k] & ~(1 << S.solution[i]);
+        S.elim[i] |= bits; S.notes[i] &= ~bits;
+      }
+    }
     S.hints++;
-    S.sel = i;
-    pop(i);
     afterChange();
-    rewards(i);
+    if (a.type === "place") rewards(a.i);
+    $("a-hint").focus({ preventScroll: true });
+  }
+  function renderHint() {
+    $("hintbox").hidden = !H;
+    padEl.hidden = !!H;
+    if (!H) { $("hint-frame").hidden = true; return; }
+    const pg = H.pages[H.page], last = H.page === H.pages.length - 1;
+    $("hint-title").textContent = H.title;
+    $("hint-text").innerHTML = pg.text;
+    $("hint-dots").innerHTML = H.pages.map((_, k) => k === H.page ? '<span class="on"></span>' : "<span></span>").join("");
+    $("hint-prev").disabled = H.page === 0;
+    $("hint-next").textContent = last ? "Fertig" : "Weiter ›";
+    placeFrame();
+  }
+  function placeFrame() {
+    const f = $("hint-frame"), pg = H && H.pages[H.page];
+    if (!pg || !pg.frame) { f.hidden = true; return; }
+    const r = rectOf(pg.frame);
+    Object.assign(f.style, { left: (r.x - 3) + "px", top: (r.y - 3) + "px", width: (r.w + 6) + "px", height: (r.h + 6) + "px" });
+    f.hidden = false;
   }
 
   function pop(i) {
@@ -883,7 +1267,9 @@ h1 { font-family: var(--display); font-weight: 800; font-size: clamp(2.4rem, 7vw
   const fmt = s => { const h = (s / 3600) | 0, m = ((s % 3600) / 60) | 0, x = s % 60; const mm = String(m).padStart(2, "0") + ":" + String(x).padStart(2, "0"); return h ? h + ":" + mm : mm; };
 
   function render() {
-    const sel = S.sel, sv = sel >= 0 ? S.grid[sel] : 0;
+    const pg = H ? H.pages[H.page] : null;
+    const hF = pg ? new Set(pg.focus) : null, hA = pg ? new Set(pg.areas) : null;
+    const sel = pg ? -1 : S.sel, sv = sel >= 0 ? S.grid[sel] : 0;
     const counts = new Array(10).fill(0);
     let open = 0;
     for (let i = 0; i < 81; i++) {
@@ -894,8 +1280,15 @@ h1 { font-family: var(--display); font-weight: 800; font-size: clamp(2.4rem, 7vw
       const err = showErr && v && !S.puzzle[i] && v !== S.solution[i];
       el.className = "cell" + (S.puzzle[i] ? " given" : "") + (i === sel ? " sel" : "")
         + (peer ? " peer" : "") + (sv && v === sv && i !== sel ? " same" : "") + (err ? " err" : "")
-        + (el.classList.contains("pop") ? " pop" : "");
-      if (v) el.textContent = v;
+        + (el.classList.contains("pop") ? " pop" : "")
+        + (pg ? (hA.has(i) ? " h-area" : "") + (hF.has(i) ? " h-focus" : "") + (i === pg.target ? " h-target" : "") : "");
+      if (pg && i === pg.target && pg.show) el.innerHTML = '<span class="h-show">' + pg.show + "</span>";
+      else if (pg && !v && pg.marks[i]) {
+        let h = '<span class="notes">';
+        for (let d = 1; d <= 9; d++) { const m = pg.marks[i].find(x => x.d === d); h += m ? '<span class="' + m.c + '">' + d + "</span>" : "<span></span>"; }
+        el.innerHTML = h + "</span>";
+      }
+      else if (v) el.textContent = v;
       else if (S.notes[i]) {
         let h = '<span class="notes">';
         for (let d = 1; d <= 9; d++) h += "<span>" + (S.notes[i] & (1 << d) ? d : "") + "</span>";
@@ -912,7 +1305,11 @@ h1 { font-family: var(--display); font-weight: 800; font-size: clamp(2.4rem, 7vw
       padBtns[d].setAttribute("aria-label", d + ", noch " + left + " offen");
     }
     $("a-notes").setAttribute("aria-pressed", String(S.notesMode));
-    $("a-undo").disabled = S.done || !history.length;
+    $("a-undo").disabled = S.done || !history.length || !!H;
+    $("a-erase").disabled = $("a-notes").disabled = !!H;
+    $("a-hint").setAttribute("aria-pressed", String(!!H));
+    $("a-hint").disabled = S.done;
+    renderHint();
     $("s-title").textContent = "Sudoku " + LEVELS[S.level].name;
     $("s-sheet").textContent = S.sheet;
     $("s-time").textContent = fmt(S.seconds);
@@ -956,8 +1353,11 @@ h1 { font-family: var(--display); font-weight: 800; font-size: clamp(2.4rem, 7vw
   $("win-new").addEventListener("click", () => newGame(pendingLevel));
   $("a-undo").addEventListener("click", undo);
   $("a-erase").addEventListener("click", erase);
-  $("a-hint").addEventListener("click", hint);
-  $("a-notes").addEventListener("click", () => { if (!S || busy || paused) return; S.notesMode = !S.notesMode; render(); save(); });
+  $("a-hint").addEventListener("click", () => { if (H) closeHint(); else openHint(); });
+  $("hint-x").addEventListener("click", () => closeHint());
+  $("hint-prev").addEventListener("click", hintPrev);
+  $("hint-next").addEventListener("click", hintNext);
+  $("a-notes").addEventListener("click", () => { if (!S || busy || paused || H) return; S.notesMode = !S.notesMode; render(); save(); });
   $("show-err").addEventListener("change", e => { showErr = e.target.checked; render(); save(); });
 
   document.addEventListener("keydown", e => {
@@ -967,10 +1367,16 @@ h1 { font-family: var(--display); font-weight: 800; font-size: clamp(2.4rem, 7vw
     const k = e.key;
     if (/^[1-9]$/.test(k)) { input(+k); return; }
     if (k === "Backspace" || k === "Delete" || k === "0") { erase(); e.preventDefault(); return; }
+    if (H) {
+      if (k === "Escape" || k === "h" || k === "H") closeHint();
+      else if (k === "ArrowRight" || (k === "Enter" && !e.target.closest("#hintbox button"))) { e.preventDefault(); hintNext(); }
+      else if (k === "ArrowLeft") { e.preventDefault(); hintPrev(); }
+      return;
+    }
     if (k === "p" || k === "P") { togglePause(); return; }
     if (busy || paused) return;
     if (k === "n" || k === "N") { S.notesMode = !S.notesMode; render(); return; }
-    if (k === "h" || k === "H") { hint(); return; }
+    if (k === "h" || k === "H") { openHint(); return; }
     const mv = { ArrowUp: -9, ArrowDown: 9, ArrowLeft: -1, ArrowRight: 1 }[k];
     if (mv !== undefined) {
       e.preventDefault();
@@ -984,7 +1390,7 @@ h1 { font-family: var(--display); font-weight: 800; font-size: clamp(2.4rem, 7vw
   });
 
   setInterval(() => {
-    if (!S || S.done || busy || paused || document.hidden) return;
+    if (!S || S.done || busy || paused || H || document.hidden) return;
     S.seconds++;
     $("s-time").textContent = fmt(S.seconds);
     if (S.seconds % 5 === 0) save();
@@ -1019,7 +1425,7 @@ h1 { font-family: var(--display); font-weight: 800; font-size: clamp(2.4rem, 7vw
   const PAUSE_ICON = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
   const PLAY_ICON = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>';
   function togglePause() {
-    if (!S || busy || S.done) return;
+    if (!S || busy || S.done || H) return;
     paused = !paused;
     render();
     if (!paused) cells[S.sel >= 0 ? S.sel : 40].focus({ preventScroll: true });
@@ -1106,7 +1512,7 @@ h1 { font-family: var(--display); font-weight: 800; font-size: clamp(2.4rem, 7vw
     for (let k = 1; k < ys.length; k++) rows.push((ys[k] - ys[k - 1]).toFixed(2) + "px");
     panelEl.style.gridTemplateRows = rows.join(" ") + " auto auto";
   }
-  if (window.ResizeObserver) new ResizeObserver(syncRows).observe(boardEl);
+  if (window.ResizeObserver) new ResizeObserver(() => { syncRows(); placeFrame(); }).observe(boardEl);
   wide.addEventListener?.("change", syncRows);
   syncRows();
 
