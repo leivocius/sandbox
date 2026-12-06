@@ -224,8 +224,15 @@ h1 { font-family: var(--display); font-weight: 800; font-size: clamp(2.4rem, 7vw
 }
 .pad .btn.complete::after { content: "\2713"; position: absolute; left: 5px; top: 3px; font: 700 .7rem var(--sans); color: var(--gold); }
 .log {
-  position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 14px); transform: translateX(-50%);
-  width: min(calc(100vw - 32px), 24rem); display: grid; gap: 6px; z-index: 40; pointer-events: none;
+  position: fixed; right: calc(env(safe-area-inset-right, 0px) + 14px); top: calc(env(safe-area-inset-top, 0px) + 14px);
+  width: min(22rem, 34vw); display: grid; gap: 6px; z-index: 40; pointer-events: none;
+}
+/* Telefon: unten rechts, damit das Spielfeld oben frei bleibt */
+@media (max-width: 760px) {
+  .log { top: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); right: 10px; width: min(calc(100vw - 20px), 19rem); }
+  .log-entry { padding: 6px 10px; }
+  .log-text { font-size: .88rem; }
+  .log-entry.strong .log-text { font-size: 1rem; }
 }
 .log-entry {
   background: var(--sheet); color: var(--ink); border: 1px solid var(--line); border-radius: 3px;
@@ -238,8 +245,8 @@ h1 { font-family: var(--display); font-weight: 800; font-size: clamp(2.4rem, 7vw
 .log-entry.strong .log-meta { color: inherit; opacity: .7; }
 .log-text { font: 500 .95rem var(--sans); }
 .log-entry.strong .log-text { font: 600 1.15rem var(--display); letter-spacing: .05em; text-transform: uppercase; }
-@keyframes logIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: none; } }
-@keyframes logOut { to { opacity: 0; transform: translateY(-8px); } }
+@keyframes logIn { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+@keyframes logOut { to { opacity: 0; transform: translateX(24px); } }
 #sparks { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 45; }
 @media (prefers-reduced-motion: reduce) {
   .fx-band, .fx-ring { display: none; }
@@ -1107,7 +1114,13 @@ h1 { font-family: var(--display); font-weight: 800; font-size: clamp(2.4rem, 7vw
     e.firstChild.textContent = (strong ? "Sondermeldung" : "Bautagebuch") + " · " + time;
     e.lastChild.textContent = text;
     log.appendChild(e);
-    while (log.children.length > 5) log.firstChild.remove();
+    // Höchstens fünf; auf dem Telefon nur so viele, dass das Spielfeld frei bleibt. Sondermeldungen weichen zuletzt.
+    const drop = () => (log.querySelector(".log-entry:not(.strong)") || log.firstChild).remove();
+    while (log.children.length > 5) drop();
+    if (matchMedia("(max-width: 760px)").matches) {
+      const edge = boardEl.getBoundingClientRect().bottom;
+      while (log.children.length > 1 && log.getBoundingClientRect().top < edge) drop();
+    }
     setTimeout(() => { e.classList.add("out"); setTimeout(() => e.remove(), 450); }, strong ? 5500 : 5000);
   }
 
@@ -1217,15 +1230,17 @@ h1 { font-family: var(--display); font-weight: 800; font-size: clamp(2.4rem, 7vw
     if (!S.done && S.grid.every((v, k) => v === S.solution[k])) {
       S.done = true; S.sel = -1;
       S.newBest = recordWin();
-      confetti();
+      confetti(false, true);
       if (S.newBest) setTimeout(() => toast("Neue Bestzeit für " + LEVELS[S.level].name + ": " + fmt(S.seconds), true), 600);
     }
     render(); save();
   }
 
   // Konfetti: Papierstreifen auf einem Canvas über der ganzen Seite
+  // Konfetti: Papierstreifen auf einem Canvas über der ganzen Seite.
+  // Beim Lösen (big) mehrere Wellen aus allen vier Ecken, sonst ein kurzer Stoß von unten.
   let confettiRun = 0;
-  function confetti(force) {
+  function confetti(force, big) {
     if (!force && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const cv = $("confetti"), ctx = cv.getContext("2d");
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -1233,21 +1248,41 @@ h1 { font-family: var(--display); font-weight: 800; font-size: clamp(2.4rem, 7vw
     cv.width = W * dpr; cv.height = H * dpr; cv.hidden = false;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const css = getComputedStyle(document.documentElement);
-    const cols = ["--marker", "--user", "--err", "--ink", "--same"].map(v => css.getPropertyValue(v).trim()).concat(["#3fa66b", "#f08a24"]);
+    const cols = ["--marker", "--user", "--err", "--ink", "--same", "--gold"].map(v => css.getPropertyValue(v).trim()).concat(["#3fa66b", "#f08a24", "#e0559a"]);
     const parts = [];
-    const burst = (x, dir) => {
-      for (let k = 0; k < 110; k++) {
-        const a = -Math.PI / 2 + dir * (0.25 + Math.random() * 0.55), v = 9 + Math.random() * 11;
-        parts.push({ x, y: H + 10, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 1.25, w: 6 + Math.random() * 6, h: 3 + Math.random() * 5,
-          rot: Math.random() * 6.28, vr: (Math.random() - .5) * .35, tilt: Math.random() * 6.28, vt: .08 + Math.random() * .12,
-          c: cols[(Math.random() * cols.length) | 0] });
+    const piece = (x, y, vx, vy) => parts.push({ x, y, vx, vy, w: 6 + Math.random() * 6, h: 3 + Math.random() * 5,
+      rot: Math.random() * 6.28, vr: (Math.random() - .5) * .35, tilt: Math.random() * 6.28, vt: .08 + Math.random() * .12,
+      c: cols[(Math.random() * cols.length) | 0] });
+    const s = Math.min(1.25, Math.max(.75, Math.sqrt(H / 800)));
+    // Ecke unten: schräg nach oben zur Mitte; Ecke oben: schräg nach unten zur Mitte
+    const corner = (left, top, n) => {
+      const dir = left ? 1 : -1, x = left ? -5 : W + 5;
+      for (let k = 0; k < n; k++) {
+        if (top) {
+          // Winkel unter der Waagerechten, zur Bildmitte hin
+          const a = 0.1 + Math.random() * 0.9, v = (8 + Math.random() * 14) * s;
+          piece(x, -10, dir * Math.cos(a) * v, Math.sin(a) * v * 0.5 + 1);
+        } else {
+          const a = -Math.PI / 2 + dir * (0.25 + Math.random() * 0.55), v = (9 + Math.random() * 11) * s;
+          piece(x, H + 10, Math.cos(a) * v, Math.sin(a) * v * 1.25);
+        }
       }
     };
-    burst(0, 1); burst(W, -1);
-    setTimeout(() => { for (let k = 0; k < 90; k++) parts.push({ x: Math.random() * W, y: -20 - Math.random() * 120, vx: (Math.random() - .5) * 2, vy: 1 + Math.random() * 2,
-      w: 6 + Math.random() * 6, h: 3 + Math.random() * 5, rot: Math.random() * 6.28, vr: (Math.random() - .5) * .3, tilt: Math.random() * 6.28, vt: .08 + Math.random() * .12,
-      c: cols[(Math.random() * cols.length) | 0] }); }, 450);
+    const rain = n => { for (let k = 0; k < n; k++) piece(Math.random() * W, -20 - Math.random() * 120, (Math.random() - .5) * 2, 1 + Math.random() * 2); };
     const id = ++confettiRun, t0 = performance.now();
+    const at = (ms, f) => setTimeout(() => { if (id === confettiRun) f(); }, ms);
+    let last = 450;
+    if (big) {
+      const n = W < 600 ? 90 : 140;
+      const plan = [[0, 1, 0], [0, 0, 0], [700, 1, 1], [700, 0, 1], [1500, 0, 0], [1800, 1, 0], [2500, 0, 1], [2800, 1, 1], [3600, 1, 0], [3600, 0, 0]];
+      for (const [ms, left, top] of plan) at(ms, () => corner(!!left, !!top, n));
+      at(4300, () => rain(W < 600 ? 120 : 200));
+      last = 4300;
+    } else {
+      corner(true, false, 110); corner(false, false, 110);
+      at(450, () => rain(90));
+    }
+    const limit = big ? 12000 : 7000;
     (function frame(t) {
       if (id !== confettiRun) return;
       ctx.clearRect(0, 0, W, H);
@@ -1256,10 +1291,11 @@ h1 { font-family: var(--display); font-weight: 800; font-size: clamp(2.4rem, 7vw
         p.vy += 0.32; p.vx *= 0.985; p.vy *= 0.985;
         p.x += p.vx + Math.sin(p.tilt) * 0.6; p.y += p.vy; p.rot += p.vr; p.tilt += p.vt;
         if (p.y < H + 30) alive++;
+        else continue;
         ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.scale(1, Math.cos(p.tilt));
         ctx.fillStyle = p.c; ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); ctx.restore();
       }
-      if ((alive && t - t0 < 7000) || t - t0 < 600) requestAnimationFrame(frame);
+      if ((alive && t - t0 < limit) || t - t0 < last + 600) requestAnimationFrame(frame);
       else { ctx.clearRect(0, 0, W, H); cv.hidden = true; }
     })(t0);
   }
