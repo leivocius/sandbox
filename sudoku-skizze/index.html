@@ -1,0 +1,1716 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Sudoku Skizze">
+<meta name="theme-color" content="#fbfbf8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1f2225" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<script>try { var t = localStorage.getItem("sudoku-skizze-theme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
+<title>Sudoku Skizze</title>
+<meta name="claude:search" content="Spielbares Sudoku auf Deutsch, das wie eine freihändig mit Stift gezeichnete Skizze aussieht: wackelige Linien, handgeschriebene Ziffern, Schraffuren. Vier Stufen von Leicht bis Experte, Notizen, erklärende Hilfe in Schritten, Pause, Bauakte mit Statistik. Zahlenrätsel, Logikspiel.">
+<style>
+@font-face { font-family: "Architects Daughter"; font-style: normal; font-weight: 400; font-display: swap; src: url("fonts/architects-daughter-latin-400-normal.woff2") format("woff2"); }
+/* Skizze: Papier, Bleistift, Fineliner und Buntstift. Rahmen und Schraffuren zeichnet das Skript (Sketch)
+   als Masken in --frame und --fill, die Farbe kommt immer aus dieser Datei. */
+:root {
+  --paper: #fbfbf8; --ink: #26282c; --pencil: #8b8f96; --muted: #5f646c;
+  --user: #1b4cc0; --marker: #ffe04d; --peer: #cdd2da; --same: #9fbdf6;
+  --err: #cb2d25; --err-bg: #f3b0aa; --gold: #c98400;
+  --pick: #bdd0fa; --armed: #f6bcb7; --shade: #d5d8dd; --reward: #ffd53d;
+  --h-area: #bcd2fa; --h-focus: #9fdcb3; --h-focus-text: #146437; --h-target: #f7cd83; --h-frame: #1b4cc0;
+  --veil: rgba(251, 251, 248, .86);
+  --hand: "Architects Daughter", "Segoe Print", "Bradley Hand", "Chalkboard SE", cursive;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #1f2225; --ink: #eeece6; --pencil: #7f858c; --muted: #a9aeb5;
+    --user: #8fb8ff; --marker: #8c7510; --peer: #3d434b; --same: #35548f;
+    --err: #ff8f84; --err-bg: #74322c; --gold: #f2c14e;
+    --pick: #35548f; --armed: #74322c; --shade: #454b53; --reward: #a98c17;
+    --h-area: #2f4a7d; --h-focus: #2b6b45; --h-focus-text: #8fe3b0; --h-target: #7a5c1f; --h-frame: #8fb8ff;
+    --veil: rgba(31, 34, 37, .88);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #1f2225; --ink: #eeece6; --pencil: #7f858c; --muted: #a9aeb5;
+  --user: #8fb8ff; --marker: #8c7510; --peer: #3d434b; --same: #35548f;
+  --err: #ff8f84; --err-bg: #74322c; --gold: #f2c14e;
+  --pick: #35548f; --armed: #74322c; --shade: #454b53; --reward: #a98c17;
+  --h-area: #2f4a7d; --h-focus: #2b6b45; --h-focus-text: #8fe3b0; --h-target: #7a5c1f; --h-frame: #8fb8ff;
+  --veil: rgba(31, 34, 37, .88);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px);
+  background: var(--paper); color: var(--ink); font: 400 16px/1.45 var(--hand); font-synthesis: none; overflow-x: clip;
+}
+button, input { font: inherit; color: inherit; }
+
+/* Gezeichneter Rahmen und Schraffur für alle Kästen */
+.btn, .pause-btn, .stamp, .stamp > div, .tiles, .tiles > div, .tbl tr, .win-card, .dlg-card, .hintbox, .hint-frame,
+.log-entry, .pause, .toggle input, .keys kbd, .fx-stamp span { --out: -8px; --fc: var(--ink); position: relative; border: 0; background: none; }
+.btn::after, .pause-btn::after, .stamp::after, .stamp > div::after, .tiles::after, .tiles > div::after, .tbl tr::after, .win-card::after,
+.dlg-card::after, .hintbox::after, .hint-frame::after, .log-entry::after, .pause::after, .toggle input::after, .keys kbd::after, .fx-stamp span::after {
+  content: ""; position: absolute; inset: var(--out); pointer-events: none; background: var(--fc, var(--ink));
+  -webkit-mask: var(--frame, linear-gradient(transparent, transparent)) 0 0 / 100% 100% no-repeat; mask: var(--frame, linear-gradient(transparent, transparent)) 0 0 / 100% 100% no-repeat;
+}
+.btn, .stamp > .title, .log-entry, .fx-stamp span { isolation: isolate; }
+.btn::before, .stamp > .title::before, .log-entry.strong::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--fillc, transparent);
+  -webkit-mask: var(--fill, linear-gradient(transparent, transparent)) 0 0 / 100% 100% no-repeat; mask: var(--fill, linear-gradient(transparent, transparent)) 0 0 / 100% 100% no-repeat;
+}
+.sk { display: block; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+
+.app {
+  max-width: 62rem; margin: 0 auto; padding-block: 24px 48px; padding-inline: 18px;
+  display: grid; grid-template-columns: minmax(0, 34rem) minmax(15rem, 1fr); gap: 26px 40px; align-items: start;
+}
+header { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+h1 { margin: 0; font-size: 1rem; line-height: 0; }
+.logo { all: unset; cursor: pointer; display: block; transition: transform .15s; -webkit-tap-highlight-color: transparent; }
+.logo svg { width: clamp(13rem, 44vw, 21rem); height: auto; }
+.logo:hover { transform: rotate(-1.5deg); }
+.logo:active { transform: scale(.97); }
+.logo .guide { stroke: var(--pencil); stroke-width: 2; }
+.logo .body { stroke: var(--paper); }
+.logo .hatch { stroke: var(--user); stroke-width: 3; }
+:is(.logo, .btn, .pause-btn, .cell, input):focus-visible { outline: 2px dashed var(--user); outline-offset: 5px; border-radius: 12px 7px 14px 6px; }
+.tools { display: flex; gap: 14px; }
+.theme svg { width: 24px; height: 24px; flex: none; }
+
+.board-wrap { position: relative; width: 100%; }
+.board { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; aspect-ratio: 1; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+.box { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); min-width: 0; min-height: 0; }
+.grid-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+.grid-lines .thin { stroke: var(--pencil); stroke-width: 2.6; }
+.grid-lines .thick { stroke: var(--ink); stroke-width: 5; }
+.grid-lines.draw path { stroke-dasharray: 1; animation: draw .5s ease-out both; }
+@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+
+.cell {
+  all: unset; box-sizing: border-box; position: relative; isolation: isolate; display: grid; place-items: center;
+  color: var(--user); cursor: pointer; min-width: 0; min-height: 0; -webkit-tap-highlight-color: transparent;
+}
+.cell::before {
+  content: ""; position: absolute; inset: 1px; z-index: -1; background: var(--hatch, transparent);
+  -webkit-mask: var(--scr0) 0 0 / 100% 100% no-repeat; mask: var(--scr0) 0 0 / 100% 100% no-repeat;
+}
+.cell:nth-child(3n + 1)::before { -webkit-mask-image: var(--scr1); mask-image: var(--scr1); }
+.cell:nth-child(4n + 2)::before { -webkit-mask-image: var(--scr2); mask-image: var(--scr2); }
+.cell > .sk, .h-show .sk { height: 64%; width: auto; stroke-width: 9; }
+.cell > .sk { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+.cell.given { color: var(--ink); }
+.cell.given > .sk { stroke-width: 11; }
+.cell.peer { --hatch: var(--peer); }
+.cell.same { --hatch: var(--same); }
+.cell.err { color: var(--err); --hatch: var(--err-bg); }
+.cell.sel { --hatch: var(--marker); }
+.cell:focus-visible { outline-offset: -5px; }
+.notes { position: absolute; inset: 3px; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); color: var(--muted); }
+.notes > span { position: relative; min-width: 0; min-height: 0; }
+.notes .sk { position: absolute; inset: 8% 0; width: 100%; height: 84%; stroke-width: 11; }
+.cell.pop > .sk path { stroke-dasharray: 1; animation: draw .3s ease-out both; }
+.coords { display: flex; justify-content: space-between; font-size: .82rem; color: var(--muted); margin-top: 10px; }
+
+.win { position: absolute; inset: -8px; z-index: 5; display: grid; place-items: center; background: var(--veil); }
+.win-card { background: var(--paper); padding: 22px 26px; display: grid; gap: 12px; text-align: center; max-width: 84%; }
+.win-card h2, .dlg-head h2, .hint-head h3 { margin: 0; font-weight: 400; font-size: 2.1rem; line-height: 1.1; }
+.win-card p { margin: 0; }
+.pause { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; background: var(--paper); }
+
+.panel { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+.label { font-size: .8rem; line-height: 1.2; color: var(--muted); }
+.stamp { display: grid; grid-template-columns: 1fr 1fr; }
+.stamp > div { padding: 8px 12px; display: grid; gap: 1px; min-width: 0; align-content: center; --out: 0px; --fc: var(--pencil); }
+.stamp .v { font-size: 1.2rem; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stamp .title { grid-column: 1 / -1; --fillc: var(--shade); --fc: var(--ink); }
+.stamp .title .label { color: inherit; }
+.stamp .title .v { font-size: 1.5rem; }
+.stamp > div.time-cell { padding-right: 50px; }
+.pause-btn { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; display: grid; place-items: center; cursor: pointer; padding: 0; --out: -4px; }
+.pause-btn svg { width: 18px; height: 18px; stroke-width: 14; }
+.pause-btn:hover { color: var(--user); }
+
+.btn { font-size: 1rem; line-height: 1.2; padding: 9px 12px; cursor: pointer; min-height: 44px; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.btn > .sk { stroke-width: 9; }
+.btn:hover { --fillc: var(--peer); }
+.btn[aria-pressed="true"] { --fillc: var(--pick); --fc: var(--user); }
+.btn.primary { --fillc: var(--marker); }
+.btn.primary:hover { --fillc: var(--reward); }
+.btn.armed, .btn.armed:hover { --fillc: var(--armed); --fc: var(--err); color: var(--err); }
+.btn:active:not(:disabled) { transform: translateY(1px) rotate(-.6deg); }
+.btn:disabled, .pause-btn:disabled { opacity: .38; cursor: default; }
+
+.pad { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 9px; margin-top: 20px; }
+.pad .btn { min-height: 60px; padding: 0; --out: -6px; }
+.pad .btn > .sk { height: 32px; width: auto; transform: translateY(-5px); }
+.pad .btn small { position: absolute; right: 6px; bottom: 3px; font-size: .78rem; line-height: 1; color: var(--muted); }
+.pad .btn[aria-pressed="true"] small { color: inherit; }
+.pad .btn.complete small { width: 18px; height: 18px; right: 4px; bottom: 4px; background: var(--gold); -webkit-mask: var(--tick) 0 0 / 100% 100%; mask: var(--tick) 0 0 / 100% 100%; }
+.pad .btn.complete:disabled { opacity: .6; }
+.actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.actions .btn { flex-direction: column; gap: 5px; font-size: .88rem; padding: 8px 2px; }
+.actions .btn > .sk { width: 26px; height: 26px; }
+.levels { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.levels .btn { font-size: .92rem; padding: 8px 2px; }
+.newgame { display: grid; gap: 14px; }
+.toggle { display: flex; align-items: center; gap: 12px; font-size: .95rem; cursor: pointer; min-height: 32px; }
+.toggle input { appearance: none; -webkit-appearance: none; width: 20px; height: 20px; margin: 0 0 0 3px; flex: none; cursor: pointer; --out: -5px; }
+.toggle input:checked::before { content: ""; position: absolute; inset: -9px -8px 1px 0; background: var(--user); -webkit-mask: var(--tick) 0 0 / 100% 100%; mask: var(--tick) 0 0 / 100% 100%; }
+.keys { margin: 0; font-size: .85rem; color: var(--muted); line-height: 2; }
+.keys kbd { font: inherit; display: inline-block; line-height: 1.3; padding: 0 6px; margin-inline: 2px; color: var(--ink); --out: -4px; --fc: var(--pencil); }
+
+@media (max-width: 760px) {
+  .app { grid-template-columns: minmax(0, 1fr); padding-block: 18px 36px; gap: 20px; }
+  .pad { gap: 7px; margin-top: 16px; }
+  .pad .btn { min-height: 54px; --out: -5px; }
+  .pad .btn > .sk { height: 27px; }
+  .pad .btn small { right: 3px; }
+  .actions { order: 1; } .stamp { order: 2; } .newgame { order: 3; } .keys { display: none; }
+}
+/* Desktop: rechte Spalte folgt dem Zeilenraster des Spielfelds (Zeilenhöhen setzt das Skript) */
+@media (min-width: 761px) {
+  .panel { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(9, 3.6rem) auto auto; gap: 0; }
+  .stamp { grid-row: 1 / 5; grid-template-rows: subgrid; }
+  .stamp > div { padding-block: 2px; }
+  .actions { grid-row: 6; }
+  .newgame { display: contents; }
+  .newgame > .label { grid-row: 7; align-self: end; padding-bottom: 9px; font-size: .95rem; }
+  .levels { grid-row: 8; margin-bottom: 7px; }
+  #new { grid-row: 9; margin-top: 7px; font-size: 1.2rem; }
+  .toggle { grid-row: 10; margin-top: 18px; }
+  .keys { grid-row: 11; margin-top: 10px; }
+  .actions .btn, .levels .btn, #new { min-height: 0; }
+}
+@media (max-width: 480px) { .tools .btn span { display: none; } .tools { gap: 12px; } .tools .btn { padding: 6px 10px; } }
+
+/* Belohnungen */
+.fx-layer { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.fx-cell { position: absolute; background: var(--reward); -webkit-mask: var(--scr1) 0 0 / 100% 100%; mask: var(--scr1) 0 0 / 100% 100%; opacity: 0; animation: fxCell .9s ease-out both; }
+@keyframes fxCell { 0% { opacity: 0; transform: scale(.55); } 30% { opacity: .85; transform: scale(1.06); } 100% { opacity: 0; transform: scale(1); } }
+.fx-band { display: none; }
+.fx-ring { position: absolute; background: var(--user); -webkit-mask: var(--ring) 0 0 / 100% 100%; mask: var(--ring) 0 0 / 100% 100%; opacity: 0; animation: ring 1s ease-out both; }
+@keyframes ring { 0% { transform: scale(.6) rotate(-40deg); opacity: 0; } 25%, 70% { transform: scale(1.1); opacity: 1; } 100% { transform: scale(1.1); opacity: 0; } }
+.fx-stamp { position: absolute; display: grid; place-items: center; }
+.fx-stamp span { --fc: var(--err); --out: -6px; color: var(--err); padding: .3em .5em .2em; line-height: 1; background: var(--veil); white-space: nowrap; animation: stampIn 2.1s cubic-bezier(.2, .9, .3, 1) both; }
+@keyframes stampIn {
+  0% { transform: rotate(-14deg) scale(1.8); opacity: 0; }
+  14% { transform: rotate(-11deg) scale(.96); opacity: 1; }
+  22%, 78% { transform: rotate(-12deg) scale(1); opacity: 1; }
+  100% { transform: rotate(-12deg) scale(1); opacity: 0; }
+}
+.log {
+  position: fixed; right: calc(env(safe-area-inset-right, 0px) + 18px); top: calc(env(safe-area-inset-top, 0px) + 18px);
+  width: min(22rem, 34vw); display: grid; gap: 14px; z-index: 40; pointer-events: none;
+}
+.log-entry { background: var(--paper); padding: 8px 14px; display: grid; gap: 2px; --out: -6px; animation: logIn .35s ease-out both; }
+.log-entry.out { animation: logOut .4s ease-in both; }
+.log-entry.strong { --fillc: var(--marker); }
+.log-meta { font-size: .8rem; line-height: 1.2; color: var(--muted); }
+.log-entry.strong .log-meta { color: inherit; }
+.log-text { font-size: 1rem; line-height: 1.3; }
+.log-entry.strong .log-text { font-size: 1.25rem; }
+/* Telefon: unten rechts, damit das Spielfeld oben frei bleibt */
+@media (max-width: 760px) {
+  .log { top: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); right: 14px; width: min(calc(100vw - 28px), 19rem); gap: 11px; }
+  .log-entry { padding: 5px 11px; }
+  .log-text { font-size: .92rem; }
+  .log-entry.strong .log-text { font-size: 1.05rem; }
+}
+@keyframes logIn { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+@keyframes logOut { to { opacity: 0; transform: translateX(24px); } }
+#sparks, #confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 50; }
+.board-wrap.busy .board { opacity: .35; transition: opacity .2s; }
+
+/* Bauakte */
+.dlg { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: rgba(20, 22, 25, .5); }
+.dlg-card { width: min(100%, 34rem); max-height: calc(100vh - 32px); overflow: auto; background: var(--paper); padding: 26px 24px; display: grid; gap: 20px; --out: 2px; }
+.dlg-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#stats-body { min-width: 0; display: grid; gap: 16px; }
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tiles > div { padding: 8px 10px; display: grid; gap: 2px; align-content: start; min-width: 0; --out: 0px; --fc: var(--pencil); }
+.tiles .v { font-size: 1.6rem; line-height: 1.2; }
+.tiles small { font-size: .82rem; color: var(--muted); display: block; }
+.tbl { overflow-x: auto; }
+.tbl table { width: 100%; border-collapse: collapse; }
+.tbl tr { --out: 0px; --fc: var(--pencil); }
+.tbl th, .tbl td { text-align: left; font-weight: 400; padding: 8px; }
+.tbl thead th { font-size: .82rem; line-height: 1.2; color: var(--muted); vertical-align: bottom; }
+.dlg-note { margin: 0; font-size: .88rem; color: var(--muted); }
+#stats-reset { justify-self: start; }
+
+/* Hilfe in Schritten */
+.cell.h-area { --hatch: var(--h-area); }
+.cell.h-target { --hatch: var(--h-target); }
+.cell.h-focus { --hatch: var(--h-focus); color: var(--h-focus-text); }
+.cell.h-focus .notes { color: var(--h-focus-text); }
+.h-show { position: absolute; inset: 0; display: grid; place-items: center; color: var(--user); }
+.h-show .sk { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+.h-show path { stroke-dasharray: 1; animation: draw .5s ease-out both; }
+.notes .k { color: var(--h-focus-text); }
+.notes .k .sk { stroke-width: 17; }
+.notes .x { color: var(--err); }
+.notes .x::after { content: ""; position: absolute; left: 8%; right: 8%; top: 48%; height: 2px; background: currentColor; transform: rotate(-24deg); }
+.cell.h-focus .notes .x { color: var(--err); }
+.hint-frame { position: absolute; pointer-events: none; z-index: 4; --fc: var(--h-frame); --out: -7px; }
+.hintbox { margin-top: 20px; padding: 14px 18px; display: grid; gap: 10px; }
+.hint-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.hint-head h3 { font-size: 1.6rem; }
+.hint-x { min-height: 36px; width: 40px; padding: 4px; }
+.hint-x > .sk { width: 18px; height: 18px; }
+.hint-text { margin: 0; font-size: 1.05rem; line-height: 1.5; min-height: 4.5em; }
+.hint-text b, .hint-text strong { font-weight: 400; text-decoration: underline; text-underline-offset: 3px; }
+.hint-text .hf { color: var(--h-focus-text); }
+.hint-text .hb { color: var(--h-frame); }
+.hint-nav { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; }
+.hint-nav .btn { white-space: nowrap; }
+.hint-nav #hint-prev { justify-self: start; }
+.hint-nav #hint-next { justify-self: end; min-width: 7.5rem; }
+.hint-nav #hint-prev[disabled] { visibility: hidden; }
+.dots { display: flex; gap: 8px; }
+.dots span { width: 14px; height: 14px; background: var(--pencil); -webkit-mask: var(--ring) 0 0 / 100% 100%; mask: var(--ring) 0 0 / 100% 100%; }
+.dots span.on { background: var(--ink); -webkit-mask-image: var(--dot); mask-image: var(--dot); }
+
+@media (prefers-reduced-motion: reduce) {
+  .grid-lines.draw path, .cell.pop > .sk path, .h-show path { animation: none; }
+  .fx-ring { display: none; }
+  .fx-cell { animation-name: fadePulse; }
+  .fx-stamp span { animation-name: fadePulse; animation-duration: 2.4s; }
+  .log-entry { animation-name: fadeIn; }
+  .log-entry.out { animation-name: fadeOut; }
+  .logo { transition: none; }
+}
+@keyframes fadeIn { from { opacity: 0; } }
+@keyframes fadeOut { to { opacity: 0; } }
+@keyframes fadePulse { 0%, 100% { opacity: 0; } 15%, 80% { opacity: 1; } }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <header>
+    <h1><button type="button" class="logo" id="logo" title="Konfetti" aria-label="Sudoku"></button></h1>
+    <div class="tools">
+      <button type="button" class="btn theme" id="stats-btn" aria-label="Bauakte öffnen"><i data-icon="folder"></i><span>Bauakte</span></button>
+      <button type="button" class="btn theme" id="theme" aria-label="Darstellung wechseln"></button>
+    </div>
+  </header>
+
+  <div>
+    <div class="board-wrap">
+      <div class="board" id="board" role="grid" aria-label="Sudoku-Spielfeld"></div>
+      <svg class="sk grid-lines" id="grid-lines" viewBox="0 0 900 900" aria-hidden="true"></svg>
+      <div class="win" id="win" hidden>
+        <div class="win-card">
+          <h2>Gelöst</h2>
+          <p id="win-text"></p>
+          <button class="btn primary" id="win-new" type="button">Nächstes Blatt</button>
+        </div>
+      </div>
+      <div class="hint-frame" id="hint-frame" hidden></div>
+      <div class="pause" id="pause-ov" hidden>
+        <div class="win-card">
+          <h2>Pause</h2>
+          <p>Die Uhr steht, das Blatt ist abgedeckt.</p>
+          <button class="btn primary" id="resume" type="button">Weiter</button>
+        </div>
+      </div>
+    </div>
+    <div class="coords"><span>Reihen A bis I</span><span>Spalten 1 bis 9</span></div>
+    <div class="pad" id="pad" aria-label="Ziffern"></div>
+    <div class="hintbox" id="hintbox" role="region" aria-label="Hilfe" hidden>
+      <div class="hint-head"><h3 id="hint-title">Hilfe</h3><button type="button" class="btn hint-x" id="hint-x" aria-label="Hilfe schließen" title="Schließen (Esc)"><i data-icon="erase"></i></button></div>
+      <p class="hint-text" id="hint-text" aria-live="polite"></p>
+      <div class="hint-nav">
+        <button type="button" class="btn" id="hint-prev">‹ Zurück</button>
+        <span class="dots" id="hint-dots" aria-hidden="true"></span>
+        <button type="button" class="btn primary" id="hint-next">Weiter ›</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" id="panel">
+    <div class="stamp" aria-label="Schriftfeld">
+      <div class="title"><span class="label">Planinhalt</span><span class="v" id="s-title">Sudoku</span></div>
+      <div><span class="label">Blatt-Nr.</span><span class="v" id="s-sheet">–</span></div>
+      <div class="time-cell"><span class="label">Zeit</span><span class="v" id="s-time">00:00</span><button type="button" class="pause-btn" id="pause" aria-label="Pause" title="Pause (P)"></button></div>
+      <div><span class="label">Feld</span><span class="v" id="s-cell">–</span></div>
+      <div><span class="label">Offen</span><span class="v" id="s-open">–</span></div>
+      <div><span class="label">Fehler</span><span class="v" id="s-err">0</span></div>
+      <div><span class="label">Hinweise</span><span class="v" id="s-hint">0</span></div>
+    </div>
+
+    <div class="actions">
+      <button class="btn" id="a-undo" type="button" title="Rückgängig (Strg+Z)"><i data-icon="undo"></i>Zurück</button>
+      <button class="btn" id="a-erase" type="button" title="Löschen (Entf)"><i data-icon="erase"></i>Löschen</button>
+      <button class="btn" id="a-notes" type="button" aria-pressed="false" title="Notizen (N)"><i data-icon="notes"></i>Notizen</button>
+      <button class="btn" id="a-hint" type="button" title="Hinweis (H)"><i data-icon="hint"></i>Hinweis</button>
+    </div>
+
+    <div class="newgame">
+      <span class="label">Neues Blatt</span>
+      <div class="levels" id="levels" role="group" aria-label="Schwierigkeit"></div>
+      <button class="btn primary" id="new" type="button">Neues Spiel</button>
+      <label class="toggle" for="show-err"><input type="checkbox" id="show-err" checked>Fehler sofort anzeigen</label>
+    </div>
+
+    <p class="keys"><kbd>1</kbd> bis <kbd>9</kbd> eintragen · Pfeiltasten bewegen · <kbd>N</kbd> Notizen · <kbd>H</kbd> Hinweis, darin <kbd>←</kbd> <kbd>→</kbd> blättern und <kbd>Esc</kbd> schließen · <kbd>P</kbd> Pause · <kbd>Entf</kbd> löschen · <kbd>Strg</kbd>+<kbd>Z</kbd> zurück</p>
+  </div>
+</div>
+
+<canvas id="confetti" aria-hidden="true" hidden></canvas>
+<canvas id="sparks" aria-hidden="true" hidden></canvas>
+<div class="log" id="log" aria-live="polite"></div>
+<div class="dlg" id="stats" role="dialog" aria-modal="true" aria-labelledby="stats-h" hidden>
+  <div class="dlg-card">
+    <div class="dlg-head"><h2 id="stats-h">Bauakte</h2><button type="button" class="btn" id="stats-close">Schließen</button></div>
+    <div id="stats-body"></div>
+    <p class="dlg-note">Gespeichert nur auf diesem Gerät. Die Serie zählt gelöste Blätter ohne Fehler in Folge.</p>
+    <button type="button" class="btn" id="stats-reset">Bauakte leeren</button>
+  </div>
+</div>
+<script>
+// Zeichenstift: erzeugt Ziffern, Symbole, Rahmen, Linien und Schraffuren mit ruhiger, aber nicht perfekter Hand.
+// Gleiche Startzahl ergibt dieselbe Zeichnung, jede Zelle hat ihre eigene Handschrift.
+const Sketch = (() => {
+  const rng = seed => { let a = (seed * 2654435761) >>> 0 || 1; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+  const f1 = n => n.toFixed(1);
+  // Weiche Kurve durch alle Punkte (Catmull-Rom als Bezier)
+  function curve(p) {
+    let d = "M" + f1(p[0][0]) + " " + f1(p[0][1]);
+    for (let i = 0; i < p.length - 1; i++) {
+      const a = p[i - 1] || p[i], b = p[i], c = p[i + 1], e = p[i + 2] || c;
+      d += "C" + [b[0] + (c[0] - a[0]) / 6, b[1] + (c[1] - a[1]) / 6, c[0] - (e[0] - b[0]) / 6, c[1] - (e[1] - b[1]) / 6, c[0], c[1]].map(f1).join(" ");
+    }
+    return d;
+  }
+  // Freihandlinie: Zwischenpunkte weichen quer zur Richtung ab, die Enden schießen leicht über
+  function line(x1, y1, x2, y2, r, amp, over) {
+    const L = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / L, uy = (y2 - y1) / L, n = Math.max(2, Math.min(9, Math.round(L / 70)));
+    const p = [], o1 = over * r(), o2 = over * r();
+    for (let i = 0; i <= n; i++) {
+      const t = -o1 + (L + o1 + o2) * i / n, q = (r() - .5) * 2 * amp;
+      p.push([x1 + ux * t - uy * q, y1 + uy * t + ux * q]);
+    }
+    return curve(p);
+  }
+  // Schraffur in einem Zug: schräg hin und her
+  function hatch(w, h, r, gap) {
+    const p = [];
+    let flip = false;
+    for (let s = gap * .8; s < w + h; s += gap * (.75 + r() * .5)) {
+      const j = () => (r() - .5) * gap * .5;
+      const a = s <= h ? [2 + r() * 2, s] : [s - h, h - 2 - r() * 2], b = s <= w ? [s, 2 + r() * 2] : [w - 2 - r() * 2, s - w];
+      const q = [[a[0], a[1] + j()], [b[0], b[1] + j()]];
+      if (flip) q.reverse();
+      p.push(...q); flip = !flip;
+    }
+    return "M" + p.map(q => f1(Math.min(w - 1, Math.max(1, q[0]))) + " " + f1(Math.min(h - 1, Math.max(1, q[1])))).join("L");
+  }
+  const uri = (w, h, inner) => 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + f1(w) + " " + f1(h) + '" preserveAspectRatio="none" fill="none" stroke="#000" stroke-linecap="round" stroke-linejoin="round">' + inner + "</svg>") + '")';
+  const path = (d, w, o) => '<path d="' + d + '" stroke-width="' + w + '"' + (o ? ' opacity="' + o + '"' : "") + "/>";
+
+  // Strichfolgen im Feld 100 x 140
+  const GLYPH = {
+    1: [[[26, 42], [42, 28], [57, 11]], [[57, 11], [55, 70], [56, 129]]],
+    2: [[[24, 38], [34, 16], [58, 11], [76, 32], [66, 62], [42, 94], [21, 125]], [[21, 125], [50, 122], [83, 125]]],
+    3: [[[25, 22], [50, 10], [73, 27], [66, 52], [44, 62]], [[44, 62], [72, 71], [79, 99], [55, 127], [21, 114]]],
+    4: [[[56, 10], [40, 48], [18, 87]], [[18, 87], [52, 85], [87, 86]], [[65, 56], [63, 92], [62, 131]]],
+    5: [[[76, 13], [54, 15], [33, 13]], [[33, 13], [31, 36], [28, 60]], [[28, 60], [52, 50], [76, 66], [77, 100], [53, 127], [20, 115]]],
+    6: [[[69, 11], [43, 34], [26, 74], [30, 112], [52, 128], [77, 108], [73, 78], [51, 67], [28, 87]]],
+    7: [[[19, 15], [50, 14], [81, 15]], [[81, 15], [62, 60], [43, 129]], [[33, 71], [54, 68], [77, 69]]],
+    8: [[[70, 27], [48, 11], [28, 30], [42, 56], [66, 76], [76, 104], [51, 128], [25, 106], [38, 78], [62, 54], [72, 32], [63, 17]]],
+    9: [[[73, 37], [53, 11], [28, 26], [28, 54], [50, 66], [73, 42]], [[74, 28], [73, 80], [61, 129]]],
+    S: [[[77, 28], [53, 11], [27, 28], [36, 57], [63, 76], [77, 102], [53, 129], [22, 111]]],
+    U: [[[24, 12], [23, 80], [34, 118], [52, 129], [70, 117], [79, 80], [78, 12]]],
+    D: [[[26, 12], [27, 70], [26, 128]], [[24, 12], [60, 20], [83, 68], [62, 119], [24, 128]]],
+    O: [[[52, 12], [27, 32], [20, 74], [34, 117], [54, 129], [75, 112], [84, 66], [72, 24], [49, 12]]],
+    K: [[[26, 12], [27, 70], [27, 129]], [[78, 13], [54, 46], [29, 76]], [[42, 62], [60, 94], [81, 128]]]
+  };
+  // Symbole im Feld 100 x 100
+  const circle = (x, y, q) => [0, 1, 2, 3, 4, 5, 6, 7, 8.4].map(k => [x + Math.cos(k * .785 - 1.2) * q, y + Math.sin(k * .785 - 1.2) * q]);
+  const ICON = {
+    undo: [[[34, 14], [12, 38], [36, 62]], [[12, 38], [52, 34], [84, 50], [82, 80], [54, 90], [36, 86]]],
+    erase: [[[18, 16], [48, 50], [82, 86]], [[82, 14], [52, 50], [16, 84]]],
+    notes: [[[14, 88], [22, 62], [72, 12]], [[72, 12], [82, 16], [88, 28]], [[88, 28], [62, 54], [38, 78], [14, 88]], [[62, 22], [70, 28], [78, 38]]],
+    hint: [[[26, 30], [36, 12], [60, 10], [74, 28], [64, 46], [50, 56], [49, 70]], [[48, 88], [50, 90], [49, 91]]],
+    folder: [[[10, 80], [9, 50], [11, 20]], [[11, 20], [24, 19], [40, 20]], [[40, 20], [45, 26], [50, 33]], [[50, 33], [70, 32], [90, 33]], [[90, 33], [91, 56], [89, 82]], [[90, 81], [50, 83], [9, 80]]],
+    auto: [circle(50, 50, 38), [[50, 14], [50, 50], [50, 87]], [[54, 30], [66, 20]], [[54, 48], [78, 28]], [[54, 66], [85, 42]], [[56, 82], [84, 60]]],
+    light: [circle(50, 50, 19), ...[0, 1, 2, 3, 4, 5, 6, 7].map(k => [30, 44].map(q => [50 + Math.cos(k * .785) * q, 50 + Math.sin(k * .785) * q]))],
+    dark: [[[60, 10], [26, 22], [14, 54], [34, 84], [66, 86], [88, 64]], [[60, 10], [48, 32], [58, 56], [88, 64]]],
+    pause: [[[32, 14], [33, 50], [31, 86]], [[68, 14], [67, 50], [69, 86]]],
+    play: [[[26, 12], [27, 50], [26, 88]], [[26, 12], [54, 32], [84, 50]], [[84, 50], [54, 68], [26, 88]]]
+  };
+  function strokes(set, r, amp) {
+    const dx = (r() - .5) * amp * 2, sx = 1 + (r() - .5) * amp * .03;
+    return set.map(s => curve(s.map(([x, y]) => [50 + (x - 50) * sx + dx + (r() - .5) * 2 * amp, y + (r() - .5) * 2 * amp])));
+  }
+  const svg = (vb, body, attr) => '<svg class="sk" viewBox="' + vb + '" aria-hidden="true"' + (attr || "") + ">" + body + "</svg>";
+  const cache = new Map();
+  function digit(d, seed) {
+    const key = d + ":" + seed;
+    if (!cache.has(key)) {
+      const r = rng(seed * 11 + d * 977 + 5), rot = (r() - .5) * 11;
+      cache.set(key, svg("0 0 100 140", '<g transform="rotate(' + f1(rot) + ' 50 70)">' + strokes(GLYPH[d], r, 2.8).map(p => '<path pathLength="1" d="' + p + '"/>').join("") + "</g>"));
+    }
+    return cache.get(key);
+  }
+  const icon = name => svg("0 0 100 100", strokes(ICON[name], rng(name.length * 31 + name.charCodeAt(0)), 1.8).map(p => '<path d="' + p + '"/>').join(""));
+
+  // Schriftzug: Umriss mit Schraffur zwischen Hilfslinien
+  function title(word) {
+    const r = rng(7), W = word.length * 104, d = [];
+    [...word].forEach((ch, k) => { for (const p of strokes(GLYPH[ch].map(s => s.map(([x, y]) => [x, y])), r, 2)) d.push('<path transform="translate(' + (k * 104) + ' 0)" d="' + p + '"/>'); });
+    const body = d.join(""), g = [1, 140].map(y => '<path d="' + line(-14, y, W + 10, y, r, 1, 8) + '"/>').join("");
+    return svg("-26 -10 " + (W + 48) + " 162", '<g class="guide">' + g + '</g><g stroke-width="24">' + body + '</g><g class="body" stroke-width="17">' + body
+      + '</g><mask id="sk-t" maskUnits="userSpaceOnUse" x="-20" y="-20" width="' + (W + 40) + '" height="180"><g stroke="#fff" stroke-width="15">' + body + '</g></mask><g mask="url(#sk-t)"><path class="hatch" d="' + hatch(W, 144, r, 6) + '"/></g>');
+  }
+
+  // Raster des Spielfelds im Feld 900 x 900
+  function grid(el, seed) {
+    const r = rng(seed), out = [];
+    let n = 0;
+    const add = (cls, d) => out.push('<path class="' + cls + '" pathLength="1" style="animation-delay:' + (n++ * 22) + 'ms" d="' + d + '"/>');
+    for (const thick of [false, true]) for (let k = 0; k <= 9; k++) {
+      if ((k % 3 === 0) !== thick) continue;
+      const q = k * 100;
+      for (let pass = 0; pass < (thick ? 2 : 1); pass++) {
+        const a = () => q + (r() - .5) * (thick ? 5 : 4), o = thick ? 18 : 3;
+        add(thick ? "thick" : "thin", line(0, a(), 900, a(), r, 2.2, o));
+        add(thick ? "thick" : "thin", line(a(), 0, a(), 900, r, 2.2, o));
+      }
+    }
+    el.innerHTML = out.join("");
+  }
+
+  // Rahmen und Schraffuren als Masken an Elemente hängen, neu gezeichnet bei jeder Größenänderung
+  const BOXES = ".btn, .pause-btn, .stamp, .stamp > div, .tiles, .tiles > div, .tbl tr, .win-card, .dlg-card, .hintbox, .hint-frame, .log-entry, .pause, .toggle input, .keys kbd, .fx-stamp span";
+  const FILLS = ".btn, .stamp > .title, .log-entry.strong";
+  function sides(el) {
+    const p = el.parentElement;
+    if (p.classList.contains("stamp")) { const k = [...p.children].indexOf(el); return k === 0 ? "b" : (k % 2 ? "r" : "") + (k < 5 ? "b" : ""); }
+    if (p.classList.contains("tiles")) return el === p.lastElementChild ? "" : "r";
+    if (el.tagName === "TR") return "b";
+    return "trbl";
+  }
+  let count = 0;
+  const seeds = new WeakMap();
+  function dress(el) {
+    const w = el.offsetWidth, h = el.offsetHeight;
+    if (!w || !h) return;
+    if (!seeds.has(el)) seeds.set(el, ++count * 37);
+    const r = rng(seeds.get(el)), s = sides(el), full = s === "trbl";
+    const out = full ? -parseFloat(getComputedStyle(el).getPropertyValue("--out")) : 0;
+    const W = w + out * 2, H = h + out * 2, m = full ? 6 : 0, heavy = el.matches(".stamp, .win-card, .dlg-card, .hintbox, .hint-frame, .btn.primary, .pause");
+    const small = Math.min(w, h) < 30, o = full ? (small ? 1.5 : 4) : -2, amp = small ? .5 : 1.1;
+    let d = "";
+    for (let pass = 0; pass < (full && !small ? 2 : 1); pass++) {
+      const j = () => (r() - .5) * (small ? 1 : 2.4), sw = pass ? 1.1 : heavy ? 2.4 : small ? 1.4 : 1.7;
+      if (s.includes("t")) d += path(line(m, m + j(), W - m, m + j(), r, amp, o), sw);
+      if (s.includes("r")) { const x = full ? W - m : W - 1.5; d += path(line(x + j(), m, x + j(), H - m, r, amp, o), sw); }
+      if (s.includes("b")) { const y = full ? H - m : H - 1.5; d += path(line(W - m, y + j(), m, y + j(), r, amp, o), sw); }
+      if (s.includes("l")) d += path(line(m + j(), H - m, m + j(), m, r, amp, o), sw);
+    }
+    el.style.setProperty("--frame", uri(W, H, d));
+    if (el.matches(FILLS)) el.style.setProperty("--fill", uri(w, h, path(hatch(w, h, r, 5.5), 4)));
+  }
+  const ro = new ResizeObserver(list => { for (const e of list) dress(e.target); });
+  const seen = new WeakSet();
+  function scan(rootEl) { for (const el of rootEl.querySelectorAll(BOXES)) if (!seen.has(el)) { seen.add(el); ro.observe(el); } }
+  function watch(...els) { const mo = new MutationObserver(l => { for (const m of l) scan(m.target); }); for (const e of els) mo.observe(e, { childList: true, subtree: true }); }
+
+  const rs = document.documentElement.style;
+  for (let k = 0; k < 3; k++) rs.setProperty("--scr" + k, uri(60, 60, path(hatch(60, 60, rng(k + 41), 6.5), 3.6)));
+  const ringD = curve(circle(50, 50, 40));
+  rs.setProperty("--ring", uri(100, 100, path(ringD, 6)));
+  rs.setProperty("--dot", uri(100, 100, path(ringD, 8) + path("M22 60L60 20L30 80L78 30L50 86L84 52", 13)));
+  rs.setProperty("--tick", uri(100, 100, path(curve([[14, 56], [28, 70], [38, 88]]) + curve([[38, 88], [58, 46], [90, 10]]), 12)));
+  return { digit, icon, title, grid, scan, watch };
+})();
+
+document.getElementById("logo").innerHTML = Sketch.title("SUDOKU");
+for (const e of document.querySelectorAll("[data-icon]")) e.outerHTML = Sketch.icon(e.dataset.icon);
+</script>
+<script>
+(() => {
+  const LEVELS = {
+    leicht:  { name: "Leicht",  tier: 1, min: 36 },
+    mittel:  { name: "Mittel",  tier: 2, min: 28 },
+    schwer:  { name: "Schwer",  tier: 3, min: 24 },
+    experte: { name: "Experte", tier: 4, min: 21 }
+  };
+  const ROWS = "ABCDEFGHI";
+  const RI = [], CI = [], BI = [];
+  for (let i = 0; i < 81; i++) { RI[i] = (i / 9) | 0; CI[i] = i % 9; BI[i] = ((RI[i] / 3) | 0) * 3 + ((CI[i] / 3) | 0); }
+  const PEERS = [];
+  for (let i = 0; i < 81; i++) {
+    PEERS[i] = [];
+    for (let j = 0; j < 81; j++) if (j !== i && (RI[j] === RI[i] || CI[j] === CI[i] || BI[j] === BI[i])) PEERS[i].push(j);
+  }
+
+  const popc = m => { let n = 0; while (m) { m &= m - 1; n++; } return n; };
+  const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+  // Backtracking mit Bitmasken; füllt g bei limit 1 vollständig
+  function search(g, limit, random) {
+    const rows = new Int32Array(9), cols = new Int32Array(9), boxes = new Int32Array(9);
+    for (let i = 0; i < 81; i++) if (g[i]) { const b = 1 << g[i]; rows[RI[i]] |= b; cols[CI[i]] |= b; boxes[BI[i]] |= b; }
+    let count = 0;
+    (function rec() {
+      let best = -1, bm = 0, bc = 10;
+      for (let i = 0; i < 81; i++) {
+        if (g[i]) continue;
+        const m = ~(rows[RI[i]] | cols[CI[i]] | boxes[BI[i]]) & 0x3FE;
+        const n = popc(m);
+        if (n === 0) return;
+        if (n < bc) { bc = n; best = i; bm = m; if (n === 1) break; }
+      }
+      if (best < 0) { count++; return; }
+      const ds = [];
+      for (let d = 1; d <= 9; d++) if (bm & (1 << d)) ds.push(d);
+      if (random) shuffle(ds);
+      const r = RI[best], c = CI[best], b = BI[best];
+      for (const d of ds) {
+        const bit = 1 << d;
+        g[best] = d; rows[r] |= bit; cols[c] |= bit; boxes[b] |= bit;
+        rec();
+        if (count >= limit) return;
+        g[best] = 0; rows[r] ^= bit; cols[c] ^= bit; boxes[b] ^= bit;
+      }
+    })();
+    return count;
+  }
+
+  // Bewertung nach Lösungstechniken: 1 Singles, 2 Blockaden und Paare, 3 Tripel und X-Wing, 4 darüber hinaus
+  const UNITS = [];
+  for (let n = 0; n < 9; n++) {
+    UNITS.push([...Array(9)].map((_, k) => n * 9 + k));
+    UNITS.push([...Array(9)].map((_, k) => k * 9 + n));
+    UNITS.push([...Array(9)].map((_, k) => (((n / 3) | 0) * 3 + ((k / 3) | 0)) * 9 + (n % 3) * 3 + (k % 3)));
+  }
+  function grade(puz) {
+    const g = puz.slice(), cand = new Array(81).fill(0);
+    for (let i = 0; i < 81; i++) if (!g[i]) {
+      let m = 0x3FE;
+      for (const p of PEERS[i]) if (g[p]) m &= ~(1 << g[p]);
+      cand[i] = m;
+    }
+    const place = (i, d) => { g[i] = d; cand[i] = 0; for (const p of PEERS[i]) cand[p] &= ~(1 << d); };
+    const elim = (i, mask) => { if (cand[i] & mask) { cand[i] &= ~mask; return true; } return false; };
+    function singles() {
+      for (let i = 0; i < 81; i++) if (!g[i] && popc(cand[i]) === 1) { place(i, 31 - Math.clz32(cand[i])); return true; }
+      for (const u of UNITS) for (let d = 1; d <= 9; d++) {
+        let at = -1, n = 0;
+        for (const k of u) if (cand[k] & (1 << d)) { at = k; n++; }
+        if (n === 1) { place(at, d); return true; }
+      }
+      return false;
+    }
+    function locked() {
+      let ch = false;
+      for (let b = 0; b < 9; b++) {
+        const box = UNITS[b * 3 + 2];
+        for (let d = 1; d <= 9; d++) {
+          const bit = 1 << d, cs = box.filter(k => cand[k] & bit);
+          if (cs.length < 2) continue;
+          if (cs.every(k => RI[k] === RI[cs[0]])) for (const k of UNITS[RI[cs[0]] * 3]) if (BI[k] !== b) ch = elim(k, bit) || ch;
+          if (cs.every(k => CI[k] === CI[cs[0]])) for (const k of UNITS[CI[cs[0]] * 3 + 1]) if (BI[k] !== b) ch = elim(k, bit) || ch;
+        }
+      }
+      for (let n = 0; n < 9; n++) for (const u of [UNITS[n * 3], UNITS[n * 3 + 1]]) for (let d = 1; d <= 9; d++) {
+        const bit = 1 << d, cs = u.filter(k => cand[k] & bit);
+        if (cs.length < 2 || !cs.every(k => BI[k] === BI[cs[0]])) continue;
+        for (const k of UNITS[BI[cs[0]] * 3 + 2]) if (!u.includes(k)) ch = elim(k, bit) || ch;
+      }
+      return ch;
+    }
+    function combos(arr, n, f) {
+      const pick = [];
+      (function rec(s) {
+        if (pick.length === n) { f(pick); return; }
+        for (let k = s; k < arr.length; k++) { pick.push(arr[k]); rec(k + 1); pick.pop(); }
+      })(0);
+    }
+    function subsets(n) {
+      let ch = false;
+      for (const u of UNITS) {
+        const open = u.filter(k => !g[k]);
+        if (open.length <= n) continue;
+        combos(open.filter(k => popc(cand[k]) <= n), n, cs => {
+          let m = 0; for (const k of cs) m |= cand[k];
+          if (popc(m) === n) for (const k of open) if (!cs.includes(k)) ch = elim(k, m) || ch;
+        });
+        const digits = [];
+        for (let d = 1; d <= 9; d++) { const c = open.filter(k => cand[k] & (1 << d)).length; if (c >= 1 && c <= n) digits.push(d); }
+        combos(digits, n, ds => {
+          let m = 0; for (const d of ds) m |= 1 << d;
+          const cs = open.filter(k => cand[k] & m);
+          if (cs.length === n) for (const k of cs) ch = elim(k, ~m & 0x3FE) || ch;
+        });
+      }
+      return ch;
+    }
+    function xwing() {
+      let ch = false;
+      for (let d = 1; d <= 9; d++) {
+        const bit = 1 << d;
+        for (const [line, cross] of [[0, 1], [1, 0]]) {
+          const pos = [];
+          for (let n = 0; n < 9; n++) {
+            const cs = UNITS[n * 3 + line].filter(k => cand[k] & bit);
+            if (cs.length === 2) pos.push([n, cs.map(k => line ? RI[k] : CI[k])]);
+          }
+          for (let a = 0; a < pos.length; a++) for (let z = a + 1; z < pos.length; z++) {
+            const [n1, p1] = pos[a], [n2, p2] = pos[z];
+            if (p1[0] !== p2[0] || p1[1] !== p2[1]) continue;
+            for (const q of p1) for (const k of UNITS[q * 3 + cross]) {
+              const ln = line ? CI[k] : RI[k];
+              if (ln !== n1 && ln !== n2) ch = elim(k, bit) || ch;
+            }
+          }
+        }
+      }
+      return ch;
+    }
+    let tier = 1;
+    for (;;) {
+      if (g.every(v => v)) return tier;
+      if (singles()) continue;
+      if (locked() || subsets(2)) { tier = Math.max(tier, 2); continue; }
+      if (subsets(3) || xwing()) { tier = Math.max(tier, 3); continue; }
+      return 4;
+    }
+  }
+
+  // Erzeugt Rätsel, bis die nötige Technik zur Stufe passt; nach Zeitbudget das passendste
+  async function generate(level) {
+    const L = LEVELS[level], t0 = performance.now();
+    let best = null;
+    for (let n = 0; ; n++) {
+      const sol = new Array(81).fill(0);
+      search(sol, 1, true);
+      const puz = sol.slice();
+      let clues = 81;
+      for (const i of shuffle([...Array(81).keys()])) {
+        if (clues <= L.min) break;
+        const v = puz[i];
+        puz[i] = 0;
+        if (search(puz.slice(), 2, false) !== 1 || (L.tier < 4 && grade(puz) > L.tier)) puz[i] = v; else clues--;
+      }
+      const tier = grade(puz);
+      if (!best || Math.abs(tier - L.tier) < Math.abs(best.tier - L.tier)) best = { puzzle: puz, solution: sol, tier };
+      if (tier === L.tier || performance.now() - t0 > 3000) return best;
+      if (n % 3 === 2) await new Promise(r => setTimeout(r, 0));
+    }
+  }
+
+  let S = null;
+  let history = [];
+  let pendingLevel = "mittel";
+  let showErr = true;
+  let armTimer = null;
+
+  const $ = id => document.getElementById(id);
+  const boardEl = $("board"), padEl = $("pad"), levelsEl = $("levels");
+  const cells = [];
+
+  // Spielfeld in Blockreihenfolge aufbauen, Zellen nach Position ablegen
+  for (let b = 0; b < 9; b++) {
+    const box = document.createElement("div");
+    box.className = "box";
+    box.setAttribute("role", "rowgroup");
+    for (let k = 0; k < 9; k++) {
+      const r = ((b / 3) | 0) * 3 + ((k / 3) | 0), c = (b % 3) * 3 + (k % 3), i = r * 9 + c;
+      const el = document.createElement("button");
+      el.type = "button";
+      el.className = "cell";
+      el.setAttribute("role", "gridcell");
+      el.addEventListener("click", () => select(i));
+      cells[i] = el;
+      box.appendChild(el);
+    }
+    boardEl.appendChild(box);
+  }
+  const padBtns = [];
+  for (let d = 1; d <= 9; d++) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "btn";
+    b.innerHTML = Sketch.digit(d, 500) + "<small></small>";
+    b.addEventListener("click", () => input(d));
+    padBtns[d] = b;
+    padEl.appendChild(b);
+  }
+  const levelBtns = {};
+  for (const [key, L] of Object.entries(LEVELS)) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "btn"; b.textContent = L.name;
+    b.addEventListener("click", () => { pendingLevel = key; disarm(); renderLevels(); });
+    levelBtns[key] = b;
+    levelsEl.appendChild(b);
+  }
+
+  let busy = false, paused = false, drawn = null; // drawn: Blatt, dessen Raster gerade gezeichnet ist
+  function setBusy(on) {
+    busy = on;
+    $("new").disabled = on; $("win-new").disabled = on;
+    $("new").textContent = on ? "Blatt wird gezeichnet …" : "Neues Spiel";
+    boardEl.parentElement.classList.toggle("busy", on);
+  }
+  async function newGame(level) {
+    if (busy) return;
+    if (H) closeHint(true);
+    setBusy(true);
+    await new Promise(r => setTimeout(r, 30));
+    const { puzzle, solution, tier } = await generate(level);
+    S = {
+      level, tier, puzzle, solution, grid: puzzle.slice(), notes: new Array(81).fill(0), elim: new Array(81).fill(0),
+      sel: -1, notesMode: false, seconds: 0, mistakes: 0, hints: 0, done: false, rewards: 0,
+      sheet: String(1000 + ((Math.random() * 9000) | 0))
+    };
+    pendingLevel = level;
+    history = [];
+    paused = false;
+    stats.levels[level].started++;
+    saveStats();
+    setBusy(false);
+    render(); save();
+  }
+
+  function pushHistory() {
+    history.push({ grid: S.grid.slice(), notes: S.notes.slice(), elim: S.elim ? S.elim.slice() : null });
+    if (history.length > 300) history.shift();
+  }
+
+  function select(i) {
+    if (!S || busy || paused || H) return;
+    S.sel = i;
+    render();
+  }
+
+  function input(d) {
+    if (!S || busy || paused || H) return;
+    const i = S.sel;
+    if (S.done || i < 0 || S.puzzle[i]) return;
+    if (S.notesMode) {
+      if (S.grid[i]) return;
+      pushHistory();
+      S.notes[i] ^= 1 << d;
+    } else {
+      if (S.grid[i] === d) return;
+      pushHistory();
+      S.grid[i] = d;
+      S.notes[i] = 0;
+      if (d !== S.solution[i]) S.mistakes++;
+      else for (const p of PEERS[i]) S.notes[p] &= ~(1 << d);
+      pop(i);
+    }
+    afterChange();
+    if (!S.notesMode && d === S.solution[i]) rewards(i);
+  }
+
+  function erase() {
+    if (!S || busy || paused || H) return;
+    const i = S.sel;
+    if (S.done || i < 0 || S.puzzle[i] || (!S.grid[i] && !S.notes[i])) return;
+    pushHistory();
+    S.grid[i] = 0; S.notes[i] = 0;
+    afterChange();
+  }
+
+  function undo() {
+    if (!S || busy || paused || H) return;
+    if (S.done || !history.length) return;
+    const h = history.pop();
+    S.grid = h.grid; S.notes = h.notes;
+    if (h.elim) S.elim = h.elim;
+    afterChange();
+  }
+
+  // Hilfe: sucht den nächsten herleitbaren Zug im aktuellen Stand und erklärt ihn in Schritten.
+  // Reihenfolge: falsche Ziffer, letzte freie Zelle, letzte Zelle, einzige Ziffer,
+  // dann Ausschlüsse (Block-Linie, Paare, Drillinge, X-Wing), zuletzt Aufdecken.
+  // Ausschlüsse merkt sich S.elim je Zelle als Bitmaske, damit sie beim nächsten Hinweis gelten.
+  let H = null;
+  const UNIT_TXT = [
+    n => ({ dat: "dieser Reihe", acc: "diese Reihe", gen: "dieser Reihe", name: "Reihe " + ROWS[n], pl: "Reihen" }),
+    n => ({ dat: "dieser Spalte", acc: "diese Spalte", gen: "dieser Spalte", name: "Spalte " + (n + 1), pl: "Spalten" }),
+    n => ({ dat: "diesem Block", acc: "diesen Block", gen: "dieses Blocks", name: "Block " + BOX_NAMES[n], pl: "Blöcke" })
+  ];
+  const ut = u => UNIT_TXT[u % 3]((u / 3) | 0);
+  const rowU = r => r * 3, colU = c => c * 3 + 1, boxU = b => b * 3 + 2;
+  const hf = t => '<b class="hf">' + t + "</b>";
+  const hb = t => '<b class="hb">' + t + "</b>";
+  const NUM = ["", "eine", "zwei", "drei", "vier"];
+  const digitsOf = m => { const a = []; for (let d = 1; d <= 9; d++) if (m & (1 << d)) a.push(d); return a; };
+  const listD = a => a.length === 1 ? String(a[0]) : a.slice(0, -1).join(", ") + " und " + a[a.length - 1];
+  const sees = (a, b) => a !== b && (RI[a] === RI[b] || CI[a] === CI[b] || BI[a] === BI[b]);
+  const uniq = (...ls) => [...new Set(ls.flat())];
+  const page = p => Object.assign({ focus: [], areas: [], frame: null, target: -1, show: 0, marks: {} }, p);
+  function eachCombo(arr, n, f) {
+    const pick = [];
+    return (function rec(s) {
+      if (pick.length === n) return f(pick.slice());
+      for (let k = s; k < arr.length; k++) { pick.push(arr[k]); if (rec(k + 1)) return true; pick.pop(); }
+      return false;
+    })(0);
+  }
+  function candidates(useElim) {
+    const c = new Array(81).fill(0);
+    for (let i = 0; i < 81; i++) if (!S.grid[i]) {
+      let m = 0x3FE;
+      for (const p of PEERS[i]) if (S.grid[p]) m &= ~(1 << S.grid[p]);
+      if (useElim) m &= ~(S.elim[i] || 0);
+      c[i] = m;
+    }
+    return c;
+  }
+
+  function findHint() {
+    return hintError() || hintSingles(false) || (S.elim.some(m => m) && hintSingles(true)) || hintElim() || hintReveal();
+  }
+
+  function hintError() {
+    const wrong = [];
+    for (let i = 0; i < 81; i++) if (S.grid[i] && !S.puzzle[i] && S.grid[i] !== S.solution[i]) wrong.push(i);
+    if (!wrong.length) return null;
+    let t = wrong[0], c0 = -1;
+    for (const w of wrong) { const c = PEERS[w].find(p => S.grid[p] === S.grid[w]); if (c !== undefined) { t = w; c0 = c; break; } }
+    const v = S.grid[t], more = wrong.length - 1;
+    let text, areas = [];
+    if (c0 >= 0) {
+      const u = RI[c0] === RI[t] ? rowU(RI[t]) : CI[c0] === CI[t] ? colU(CI[t]) : boxU(BI[t]);
+      const where = u % 3 === 0 ? "in derselben Reihe" : u % 3 === 1 ? "in derselben Spalte" : "im selben Block";
+      text = "Die " + v + " in " + hb("dieser Zelle") + " kommt " + where + " schon vor, in " + hf("dieser Zelle") + ".";
+      areas = UNITS[u];
+    } else text = "Die " + v + " in " + hb("dieser Zelle") + " verträgt sich zwar mit Reihe, Spalte und Block, gehört aber nicht zur Lösung.";
+    if (more) text += more === 1 ? " Auf dem Blatt steht noch eine weitere falsche Ziffer." : " Auf dem Blatt stehen noch " + more + " weitere falsche Ziffern.";
+    const focus = c0 >= 0 ? [c0] : [];
+    return { title: "Falsche Ziffer", act: { type: "erase", i: t }, pages: [
+      page({ text, focus, areas, frame: [t], target: t }),
+      page({ text: "Die falsche Ziffer muss weg. Mit „Fertig“ wird sie gelöscht.", focus, areas, frame: [t], target: t })
+    ] };
+  }
+
+  function hintSingles(useElim) {
+    const cand = candidates(useElim);
+    if (!useElim) for (let u = 0; u < 27; u++) {
+      const open = UNITS[u].filter(k => !S.grid[k]);
+      if (open.length === 1) return hintFull(u, open[0]);
+    }
+    for (const type of [2, 0, 1]) for (let n = 0; n < 9; n++) {
+      const u = n * 3 + type, cells = UNITS[u];
+      for (let d = 1; d <= 9; d++) {
+        if (cells.some(k => S.grid[k] === d)) continue;
+        const pos = cells.filter(k => cand[k] & (1 << d));
+        if (pos.length === 1 && S.solution[pos[0]] === d) return hintHidden(u, d, pos[0]);
+      }
+    }
+    for (let i = 0; i < 81; i++) if (!S.grid[i] && popc(cand[i]) === 1) {
+      const d = 31 - Math.clz32(cand[i]);
+      if (S.solution[i] === d) return hintNaked(i, d);
+    }
+    return null;
+  }
+
+  function hintFull(u, t) {
+    const v = S.solution[t], T = ut(u), cells = UNITS[u];
+    return { title: "Letzte freie Zelle", act: { type: "place", i: t, d: v }, pages: [
+      page({ text: "Achte auf " + hb(T.acc) + ".", areas: cells, frame: cells }),
+      page({ text: "In " + hb(T.dat) + " ist nur noch eine Zelle frei. Von den Ziffern 1 bis 9 fehlt nur noch die " + v + ".", areas: cells, frame: cells, target: t }),
+      page({ text: "Also muss in diese Zelle die " + v + " eingetragen werden.", areas: cells, frame: cells, target: t, show: v })
+    ] };
+  }
+
+  function hintHidden(u, d, t) {
+    const T = ut(u);
+    const rest = UNITS[u].filter(k => k !== t && !S.grid[k]);
+    const xs = [];
+    for (let k = 0; k < 81; k++) if (S.grid[k] === d) xs.push(k);
+    let open = rest.filter(e => xs.some(x => sees(x, e)));
+    const struck = rest.filter(e => !xs.some(x => sees(x, e)));
+    const focus = [], areas = new Set();
+    while (open.length) {
+      let best = -1, bn = 0;
+      for (const x of xs) { const n = open.filter(e => sees(x, e)).length; if (n > bn) { bn = n; best = x; } }
+      focus.push(best);
+      for (const e of open.filter(e => sees(best, e))) {
+        const line = RI[best] === RI[e] ? UNITS[rowU(RI[best])] : CI[best] === CI[e] ? UNITS[colU(CI[best])] : UNITS[boxU(BI[best])];
+        for (const k of line) areas.add(k);
+      }
+      open = open.filter(e => !sees(best, e));
+    }
+    const marks = {};
+    for (const e of struck) marks[e] = [{ d, c: "x" }];
+    const A = [...areas], A2 = uniq(A, UNITS[u]);
+    let t1 = focus.length ? "Achte auf " + hf(focus.length > 1 ? "diese Zellen" : "diese Zelle") + " und die hervorgehobenen Bereiche." : "Achte auf " + hb(T.acc) + ".";
+    if (struck.length) t1 += " Durchgestrichene Möglichkeiten stammen aus früheren Hinweisen.";
+    return { title: "Letzte Zelle", act: { type: "place", i: t, d }, pages: [
+      page({ text: t1, focus, areas: A, marks }),
+      page({ text: "In " + hb(T.dat) + " gibt es nur noch eine Zelle, die die " + d + " enthalten kann.", focus, areas: A2, frame: UNITS[u], target: t, marks }),
+      page({ text: "Da es die einzige Möglichkeit ist, muss in diese Zelle die " + d + " eingetragen werden.", focus, areas: A2, frame: UNITS[u], target: t, show: d, marks })
+    ] };
+  }
+
+  function hintNaked(t, v) {
+    const by = {};
+    for (const p of PEERS[t]) { const g = S.grid[p]; if (g && !(g in by)) by[g] = p; }
+    const others = [1, 2, 3, 4, 5, 6, 7, 8, 9].filter(d => d !== v);
+    const seen = others.filter(d => d in by), struck = others.filter(d => !(d in by));
+    const focus = seen.map(d => by[d]);
+    const areas = uniq(UNITS[rowU(RI[t])], UNITS[colU(CI[t])], UNITS[boxU(BI[t])]);
+    const marks = struck.length ? { [t]: struck.map(d => ({ d, c: "x" })) } : {};
+    let t2 = "Reihe " + ROWS[RI[t]] + ", Spalte " + (CI[t] + 1) + " und der Block " + BOX_NAMES[BI[t]] + " enthalten zusammen schon die Ziffern " + listD(seen) + ".";
+    if (struck.length) t2 += " Die " + listD(struck) + (struck.length > 1 ? " sind" : " ist") + " durch frühere Hinweise gestrichen.";
+    t2 += " Für " + hb("diese Zelle") + " bleibt nur eine Ziffer übrig.";
+    return { title: "Einzige Ziffer", act: { type: "place", i: t, d: v }, pages: [
+      page({ text: "Achte auf " + hf(focus.length > 1 ? "diese Zellen" : "diese Zelle") + " und die hervorgehobenen Bereiche.", focus, areas, marks }),
+      page({ text: t2, focus, areas, frame: [t], target: t, marks }),
+      page({ text: "Also muss in diese Zelle die " + v + " eingetragen werden.", focus, areas, frame: [t], target: t, show: v })
+    ] };
+  }
+
+  function hintElim() {
+    const cand = candidates(true);
+    // Streicht nur, was wirklich Möglichkeit ist; eine Lösungsziffer wird nie gestrichen
+    const elimMap = list => {
+      const m = {};
+      let any = false;
+      for (const [i, bits] of list) {
+        const b = bits & cand[i];
+        if (!b) continue;
+        if (b & (1 << S.solution[i])) return null;
+        m[i] = (m[i] || 0) | b; any = true;
+      }
+      return any ? m : null;
+    };
+    const keep = (cs, mask) => { const mk = {}; for (const k of cs) mk[k] = digitsOf(cand[k] & mask).map(d => ({ d, c: "k" })); return mk; };
+    const withDel = (base, mp) => {
+      const mk = Object.assign({}, base);
+      for (const i in mp) mk[i] = (mk[i] || []).concat(digitsOf(mp[i]).map(d => ({ d, c: "x" })));
+      return mk;
+    };
+    const step = (title, mp, pages) => ({ title, act: { type: "elim", map: mp }, pages });
+
+    // Block-Linien-Ausschluss: im Block nur auf einer Linie
+    for (let b = 0; b < 9; b++) for (let d = 1; d <= 9; d++) {
+      const bit = 1 << d, box = UNITS[boxU(b)], cs = box.filter(k => cand[k] & bit);
+      if (cs.length < 2) continue;
+      for (const [idx, lu] of [[RI, rowU], [CI, colU]]) {
+        if (!cs.every(k => idx[k] === idx[cs[0]])) continue;
+        const u = lu(idx[cs[0]]), L = ut(u).name;
+        const mp = elimMap(UNITS[u].filter(k => BI[k] !== b).map(k => [k, bit]));
+        if (!mp) continue;
+        const mk = keep(cs, bit);
+        return step("Block und Linie", mp, [
+          page({ text: "Achte darauf, wo die " + d + " in " + hb("diesem Block") + " noch stehen kann.", focus: cs, areas: box, frame: box, marks: mk }),
+          page({ text: "In diesem Block kann die " + d + " nur in " + hf("diesen Zellen") + " stehen. Sie liegen alle in " + L + ". Die " + d + " dieses Blocks steht also auf jeden Fall in " + L + ".", focus: cs, areas: uniq(box, UNITS[u]), frame: box, marks: mk }),
+          page({ text: "Deshalb kann die " + d + " im übrigen Teil von " + hb(L) + " nicht stehen. Sie wird in diesen Zellen gestrichen.", focus: cs, areas: uniq(box, UNITS[u]), frame: UNITS[u], marks: withDel(mk, mp) })
+        ]);
+      }
+    }
+    // Linie und Block: auf der Linie nur in einem Block
+    for (const type of [0, 1]) for (let n = 0; n < 9; n++) {
+      const u = n * 3 + type, T = ut(u);
+      for (let d = 1; d <= 9; d++) {
+        const bit = 1 << d, cs = UNITS[u].filter(k => cand[k] & bit);
+        if (cs.length < 2 || !cs.every(k => BI[k] === BI[cs[0]])) continue;
+        const b = BI[cs[0]], box = UNITS[boxU(b)];
+        const mp = elimMap(box.filter(k => !UNITS[u].includes(k)).map(k => [k, bit]));
+        if (!mp) continue;
+        const mk = keep(cs, bit);
+        return step("Linie und Block", mp, [
+          page({ text: "Achte darauf, wo die " + d + " in " + hb(T.dat) + " noch stehen kann.", focus: cs, areas: UNITS[u], frame: UNITS[u], marks: mk }),
+          page({ text: "In " + T.dat + " kann die " + d + " nur in " + hf("diesen Zellen") + " stehen. Sie liegen alle im Block " + BOX_NAMES[b] + ". Die " + d + " " + T.gen + " steht also auf jeden Fall in diesem Block.", focus: cs, areas: uniq(UNITS[u], box), frame: UNITS[u], marks: mk }),
+          page({ text: "Deshalb kann die " + d + " im übrigen Teil " + hb("dieses Blocks") + " nicht stehen. Sie wird in diesen Zellen gestrichen.", focus: cs, areas: uniq(UNITS[u], box), frame: box, marks: withDel(mk, mp) })
+        ]);
+      }
+    }
+    // Paare und Drillinge, erst offen, dann versteckt
+    for (const n of [2, 3]) {
+      for (let u = 0; u < 27; u++) {
+        const T = ut(u), open = UNITS[u].filter(k => !S.grid[k]);
+        if (open.length <= n) continue;
+        let res = null;
+        eachCombo(open.filter(k => popc(cand[k]) >= 2 && popc(cand[k]) <= n), n, cs => {
+          let m = 0;
+          for (const k of cs) m |= cand[k];
+          if (popc(m) !== n) return false;
+          const mp = elimMap(open.filter(k => !cs.includes(k)).map(k => [k, m]));
+          if (mp) res = { cs, m, mp };
+          return !!res;
+        });
+        if (res) {
+          const ds = digitsOf(res.m), mk = keep(res.cs, res.m), cells = UNITS[u];
+          return step(n === 2 ? "Nacktes Paar" : "Nackter Drilling", res.mp, [
+            page({ text: "Achte auf " + hf("diese " + NUM[n] + " Zellen") + " in " + hb(T.dat) + ".", focus: res.cs, areas: cells, frame: cells, marks: mk }),
+            page({ text: "Diese " + NUM[n] + " Zellen können nur noch die Ziffern " + listD(ds) + " enthalten. Die " + NUM[n] + " Ziffern verteilen sich also genau auf diese Zellen.", focus: res.cs, areas: cells, frame: cells, marks: mk }),
+            page({ text: "Deshalb können die " + listD(ds) + " in den übrigen Zellen " + T.gen + " nicht stehen. Sie werden dort gestrichen.", focus: res.cs, areas: cells, frame: cells, marks: withDel(mk, res.mp) })
+          ]);
+        }
+      }
+      for (let u = 0; u < 27; u++) {
+        const T = ut(u), open = UNITS[u].filter(k => !S.grid[k]);
+        if (open.length <= n) continue;
+        const digits = [];
+        for (let d = 1; d <= 9; d++) { const c = open.filter(k => cand[k] & (1 << d)).length; if (c >= 2 && c <= n) digits.push(d); }
+        let res = null;
+        eachCombo(digits, n, ds => {
+          let m = 0;
+          for (const d of ds) m |= 1 << d;
+          const cs = open.filter(k => cand[k] & m);
+          if (cs.length !== n) return false;
+          const mp = elimMap(cs.map(k => [k, ~m & 0x3FE]));
+          if (mp) res = { cs, m, ds, mp };
+          return !!res;
+        });
+        if (res) {
+          const mk = keep(res.cs, res.m), cells = UNITS[u];
+          return step(n === 2 ? "Verstecktes Paar" : "Versteckter Drilling", res.mp, [
+            page({ text: "Achte darauf, wo die " + listD(res.ds) + " in " + hb(T.dat) + " noch stehen können.", focus: res.cs, areas: cells, frame: cells, marks: mk }),
+            page({ text: "Die " + listD(res.ds) + " können in " + T.dat + " nur in " + hf("diesen " + NUM[n] + " Zellen") + " stehen. Die Zellen sind damit für diese Ziffern reserviert.", focus: res.cs, areas: cells, frame: cells, marks: mk }),
+            page({ text: "Deshalb kann in diesen Zellen keine andere Ziffer stehen. Die übrigen Möglichkeiten werden gestrichen.", focus: res.cs, areas: cells, frame: cells, marks: withDel(mk, res.mp) })
+          ]);
+        }
+      }
+    }
+    // X-Wing
+    for (let d = 1; d <= 9; d++) {
+      const bit = 1 << d;
+      for (const [lt, ct] of [[0, 1], [1, 0]]) {
+        const cross = k => lt === 0 ? CI[k] : RI[k];
+        const pos = [];
+        for (let n = 0; n < 9; n++) {
+          const cs = UNITS[n * 3 + lt].filter(k => cand[k] & bit);
+          if (cs.length === 2) pos.push([n, cs]);
+        }
+        for (let a = 0; a < pos.length; a++) for (let z = a + 1; z < pos.length; z++) {
+          const [n1, c1] = pos[a], [n2, c2] = pos[z];
+          if (cross(c1[0]) !== cross(c2[0]) || cross(c1[1]) !== cross(c2[1])) continue;
+          const q = [cross(c1[0]), cross(c1[1])], corners = c1.concat(c2);
+          const crossCells = uniq(UNITS[q[0] * 3 + ct], UNITS[q[1] * 3 + ct]);
+          const mp = elimMap(crossCells.filter(k => !corners.includes(k)).map(k => [k, bit]));
+          if (!mp) continue;
+          const L1 = ut(n1 * 3 + lt), L2 = ut(n2 * 3 + lt), C1 = ut(q[0] * 3 + ct), C2 = ut(q[1] * 3 + ct);
+          const lines = uniq(UNITS[n1 * 3 + lt], UNITS[n2 * 3 + lt]), mk = keep(corners, bit);
+          return step("X-Wing", mp, [
+            page({ text: "Achte darauf, wo die " + d + " in " + hb(L1.name) + " und " + hb(L2.name) + " noch stehen kann.", focus: corners, areas: lines, marks: mk }),
+            page({ text: "In beiden " + L1.pl + " kann die " + d + " nur in " + C1.name + " oder " + C2.name + " stehen. Die beiden " + PLURAL[d] + " liegen also über Eck in " + hf("diesen vier Zellen") + ", je eine in " + C1.name + " und in " + C2.name + ".", focus: corners, areas: uniq(lines, crossCells), marks: mk }),
+            page({ text: "Deshalb kann die " + d + " im übrigen Teil von " + C1.name + " und " + C2.name + " nicht stehen. Sie wird in diesen Zellen gestrichen.", focus: corners, areas: uniq(lines, crossCells), marks: withDel(mk, mp) })
+          ]);
+        }
+      }
+    }
+    return null;
+  }
+
+  function hintReveal() {
+    const cand = candidates(true);
+    let t = -1;
+    for (let i = 0; i < 81; i++) if (!S.grid[i] && (t < 0 || popc(cand[i]) < popc(cand[t]))) t = i;
+    if (t < 0) return null;
+    const v = S.solution[t];
+    return { title: "Aufdecken", act: { type: "place", i: t, d: v }, pages: [
+      page({ text: "Mit den Techniken der Hilfe lässt sich hier kein Zug herleiten. Die Hilfe deckt deshalb " + hb("diese Zelle") + " auf.", frame: [t], target: t }),
+      page({ text: "In diese Zelle gehört die " + v + ".", frame: [t], target: t, show: v })
+    ] };
+  }
+
+  function openHint() {
+    if (!S || busy || paused || S.done || H) return;
+    if (!Array.isArray(S.elim) || S.elim.length !== 81) S.elim = new Array(81).fill(0);
+    const h = findHint();
+    if (!h) return;
+    H = Object.assign(h, { page: 0 });
+    for (const e of [...$("log").children]) { e.classList.add("out"); setTimeout(() => e.remove(), 450); }
+    render();
+    $("hint-next").focus({ preventScroll: true });
+    // Spielfeld und Hilfefenster gemeinsam ins Bild bringen, das Spielfeld hat Vorrang
+    const top = boardEl.getBoundingClientRect().top, bottom = $("hintbox").getBoundingClientRect().bottom;
+    if (top < 0 || bottom > innerHeight) {
+      const dy = bottom - top + 16 <= innerHeight ? Math.max(top - 8, bottom - innerHeight + 8) : top - 8;
+      scrollBy({ top: dy, behavior: reduced() ? "auto" : "smooth" });
+    }
+  }
+  function closeHint(silent) {
+    if (!H) return;
+    H = null;
+    if (!silent) { render(); $("a-hint").focus({ preventScroll: true }); }
+  }
+  function hintPrev() { if (H && H.page > 0) { H.page--; render(); } }
+  function hintNext() {
+    if (!H) return;
+    if (H.page < H.pages.length - 1) { H.page++; render(); if (H.page === H.pages.length - 1) $("hint-next").focus({ preventScroll: true }); return; }
+    finishHint();
+  }
+  function finishHint() {
+    const a = H.act;
+    H = null;
+    pushHistory();
+    if (a.type === "erase") {
+      S.grid[a.i] = 0; S.notes[a.i] = 0; S.sel = a.i;
+    } else if (a.type === "place") {
+      S.grid[a.i] = a.d; S.notes[a.i] = 0; S.elim[a.i] = 0; S.sel = a.i;
+      for (const p of PEERS[a.i]) S.notes[p] &= ~(1 << a.d);
+      pop(a.i);
+    } else {
+      for (const k in a.map) {
+        const i = +k, bits = a.map[k] & ~(1 << S.solution[i]);
+        S.elim[i] |= bits; S.notes[i] &= ~bits;
+      }
+    }
+    S.hints++;
+    afterChange();
+    if (a.type === "place") rewards(a.i);
+    $("a-hint").focus({ preventScroll: true });
+  }
+  function renderHint() {
+    $("hintbox").hidden = !H;
+    padEl.hidden = !!H;
+    if (!H) { $("hint-frame").hidden = true; return; }
+    const pg = H.pages[H.page], last = H.page === H.pages.length - 1;
+    $("hint-title").textContent = H.title;
+    $("hint-text").innerHTML = pg.text;
+    $("hint-dots").innerHTML = H.pages.map((_, k) => k === H.page ? '<span class="on"></span>' : "<span></span>").join("");
+    $("hint-prev").disabled = H.page === 0;
+    $("hint-next").textContent = last ? "Fertig" : "Weiter ›";
+    placeFrame();
+  }
+  function placeFrame() {
+    const f = $("hint-frame"), pg = H && H.pages[H.page];
+    if (!pg || !pg.frame) { f.hidden = true; return; }
+    const r = rectOf(pg.frame);
+    Object.assign(f.style, { left: (r.x - 3) + "px", top: (r.y - 3) + "px", width: (r.w + 6) + "px", height: (r.h + 6) + "px" });
+    f.hidden = false;
+  }
+
+  function pop(i) {
+    const el = cells[i];
+    el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop");
+  }
+
+  // Belohnungen für fertige Reihen, Spalten, Blöcke und Ziffern
+  const fxLayer = document.createElement("div");
+  fxLayer.className = "fx-layer";
+  boardEl.parentElement.appendChild(fxLayer);
+  const BOX_NAMES = ["oben links", "oben Mitte", "oben rechts", "Mitte links", "in der Mitte", "Mitte rechts", "unten links", "unten Mitte", "unten rechts"];
+  const PLURAL = ["", "Einsen", "Zweien", "Dreien", "Vieren", "Fünfen", "Sechsen", "Siebenen", "Achten", "Neunen"];
+  const STAMPS = ["Freigegeben", "Abgenommen", "Geprüft", "Maßhaltig", "Genehmigt", "Lotrecht", "Mängelfrei", "Bezugsfertig"];
+  const pick = a => a[(Math.random() * a.length) | 0];
+  const ok = k => S.grid[k] === S.solution[k];
+  const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function rectOf(list) {
+    let x1 = Infinity, y1 = Infinity, x2 = 0, y2 = 0;
+    for (const k of list) {
+      const e = cells[k];
+      x1 = Math.min(x1, e.offsetLeft); y1 = Math.min(y1, e.offsetTop);
+      x2 = Math.max(x2, e.offsetLeft + e.offsetWidth); y2 = Math.max(y2, e.offsetTop + e.offsetHeight);
+    }
+    return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+  }
+  function fx(cls, r, delay, life) {
+    const e = document.createElement("div");
+    e.className = cls;
+    Object.assign(e.style, { left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px", animationDelay: delay + "ms" });
+    fxLayer.appendChild(e);
+    setTimeout(() => e.remove(), delay + life);
+    return e;
+  }
+  function wave(list, delayOf) { list.forEach((k, n) => fx("fx-cell", rectOf([k]), delayOf(k, n), 1000)); }
+
+  function stamp(list, word, delay) {
+    const r = rectOf(list);
+    const e = fx("fx-stamp", r, 0, delay + 2300);
+    const sp = document.createElement("span");
+    sp.textContent = word;
+    sp.style.fontSize = Math.max(11, r.w * 0.15) + "px";
+    sp.style.animationDelay = delay + "ms";
+    e.appendChild(sp);
+  }
+
+  function toast(text, strong) {
+    const log = $("log");
+    const e = document.createElement("div");
+    e.className = "log-entry" + (strong ? " strong" : "");
+    const now = new Date();
+    const time = String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
+    e.innerHTML = '<span class="log-meta"></span><span class="log-text"></span>';
+    e.firstChild.textContent = (strong ? "Sondermeldung" : "Bautagebuch") + " · " + time;
+    e.lastChild.textContent = text;
+    log.appendChild(e);
+    // Höchstens fünf; auf dem Telefon nur so viele, dass das Spielfeld frei bleibt. Sondermeldungen weichen zuletzt.
+    const drop = () => (log.querySelector(".log-entry:not(.strong)") || log.firstChild).remove();
+    while (log.children.length > 5) drop();
+    if (matchMedia("(max-width: 760px)").matches) {
+      const edge = boardEl.getBoundingClientRect().bottom;
+      while (log.children.length > 1 && log.getBoundingClientRect().top < edge) drop();
+    }
+    setTimeout(() => { e.classList.add("out"); setTimeout(() => e.remove(), 450); }, strong ? 5500 : 5000);
+  }
+
+  // Funken aus einer Zifferntaste
+  let sparkRun = 0;
+  function sparks(x, y, color) {
+    if (reduced()) return;
+    const cv = $("sparks"), ctx = cv.getContext("2d");
+    const dpr = Math.min(window.devicePixelRatio || 1, 2), W = innerWidth, H = innerHeight;
+    cv.width = W * dpr; cv.height = H * dpr; cv.hidden = false;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const css = getComputedStyle(root);
+    const cols = [css.getPropertyValue("--gold").trim(), color, css.getPropertyValue("--marker").trim()];
+    const ps = [];
+    for (let k = 0; k < 42; k++) {
+      const a = Math.random() * Math.PI * 2, v = 2 + Math.random() * 6;
+      ps.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 3, r: 2 + Math.random() * 3.5, rot: Math.random() * 6, c: cols[k % 3], life: 1 });
+    }
+    const id = ++sparkRun;
+    (function frame() {
+      if (id !== sparkRun) return;
+      ctx.clearRect(0, 0, W, H);
+      let alive = 0;
+      for (const p of ps) {
+        p.vy += 0.22; p.vx *= 0.97; p.x += p.vx; p.y += p.vy; p.rot += 0.2; p.life -= 0.016;
+        if (p.life <= 0) continue;
+        alive++;
+        ctx.save(); ctx.globalAlpha = Math.min(1, p.life * 1.5); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.strokeStyle = p.c; ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        for (let q = 0; q < 4; q++) { const aa = q * Math.PI / 4, rr = p.r * 1.7; ctx.moveTo(-Math.cos(aa) * rr, -Math.sin(aa) * rr); ctx.lineTo(Math.cos(aa) * rr, Math.sin(aa) * rr); }
+        ctx.stroke(); ctx.restore();
+      }
+      if (alive) requestAnimationFrame(frame); else { ctx.clearRect(0, 0, W, H); cv.hidden = true; }
+    })();
+  }
+
+  function rewards(i) {
+    if (S.done) return;
+    const r = RI[i], c = CI[i], b = BI[i], d = S.grid[i];
+    const row = [], col = [], box = [], same = [];
+    for (let k = 0; k < 81; k++) {
+      if (RI[k] === r) row.push(k);
+      if (CI[k] === c) col.push(k);
+      if (BI[k] === b) box.push(k);
+      if (S.grid[k] === d && ok(k)) same.push(k);
+    }
+    const ev = [];
+    if (row.every(ok)) ev.push("row");
+    if (col.every(ok)) ev.push("col");
+    if (box.every(ok)) ev.push("box");
+    if (same.length === 9) ev.push("digit");
+    if (!ev.length) return;
+    S.rewards = (S.rewards || 0) + ev.length;
+    stats.rewards += ev.length;
+    saveStats();
+    save();
+
+    if (ev.length > 1) toast(["", "", "Doppelte Abnahme", "Dreifache Abnahme", "Großbaustelle fertig"][ev.length], true);
+    let delay = 0;
+    if (ev.includes("row")) {
+      wave(row, (k, n) => Math.abs(CI[k] - c) * 55);
+      fx("fx-band x", rectOf(row), 120, 1200);
+      toast(pick([
+        "Reihe " + ROWS[r] + " steht wie eine saubere Mauerschicht.",
+        "Reihe " + ROWS[r] + " ist waagerecht und vollständig.",
+        "Reihe " + ROWS[r] + " im Wasser. Die Libelle ist zufrieden.",
+        "Reihe " + ROWS[r] + " verfugt und abgezogen."
+      ]));
+      delay += 120;
+    }
+    if (ev.includes("col")) {
+      wave(col, (k, n) => (8 - RI[k]) * 55 + delay);
+      fx("fx-band y", rectOf(col), delay + 120, 1300);
+      toast(pick([
+        "Spalte " + (c + 1) + " trägt.",
+        "Spalte " + (c + 1) + " steht senkrecht bis unters Dach.",
+        "Stütze " + (c + 1) + " betoniert und ausgeschalt.",
+        "Spalte " + (c + 1) + ": Lastabtrag nachgewiesen."
+      ]));
+      delay += 120;
+    }
+    if (ev.includes("box")) {
+      wave(box, k => (Math.abs(RI[k] - r) + Math.abs(CI[k] - c)) * 80 + delay);
+      const word = pick(STAMPS);
+      stamp(box, word, delay + 380);
+      toast(pick([
+        "Block " + BOX_NAMES[b] + ": " + word.toLowerCase() + ".",
+        "Block " + BOX_NAMES[b] + " ist abgenommen.",
+        "Block " + BOX_NAMES[b] + " mängelfrei übergeben."
+      ]));
+      delay += 200;
+    }
+    if (ev.includes("digit")) {
+      same.sort((a, z) => a - z).forEach((k, n) => fx("fx-ring", rectOf([k]), delay + n * 70, 1000));
+      const pb = padBtns[d].getBoundingClientRect();
+      setTimeout(() => sparks(pb.left + pb.width / 2, pb.top + pb.height / 2, getComputedStyle(root).getPropertyValue("--user").trim()), delay + 200);
+      toast(pick([
+        "Alle " + PLURAL[d] + " sind verbaut.",
+        PLURAL[d] + ": Lieferung vollständig eingebaut.",
+        "Materialliste Position " + d + ": abgehakt.",
+        "Keine " + PLURAL[d] + " mehr auf Lager. Alles sitzt."
+      ]));
+    }
+  }
+
+  function afterChange() {
+    if (!S.done && S.grid.every((v, k) => v === S.solution[k])) {
+      S.done = true; S.sel = -1;
+      S.newBest = recordWin();
+      confetti(false, true);
+      if (S.newBest) setTimeout(() => toast("Neue Bestzeit für " + LEVELS[S.level].name + ": " + fmt(S.seconds), true), 600);
+    }
+    render(); save();
+  }
+
+  // Konfetti: Buntstiftkringel auf einem Canvas über der ganzen Seite.
+  // Beim Lösen (big) mehrere Wellen aus allen vier Ecken, sonst ein kurzer Stoß von unten.
+  let confettiRun = 0;
+  function confetti(force, big) {
+    if (!force && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const cv = $("confetti"), ctx = cv.getContext("2d");
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const W = innerWidth, H = innerHeight;
+    cv.width = W * dpr; cv.height = H * dpr; cv.hidden = false;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const css = getComputedStyle(document.documentElement);
+    const cols = ["--marker", "--user", "--err", "--ink", "--same", "--gold"].map(v => css.getPropertyValue(v).trim()).concat(["#3fa66b", "#f08a24", "#e0559a"]);
+    const parts = [];
+    const piece = (x, y, vx, vy) => parts.push({ x, y, vx, vy, w: 6 + Math.random() * 6, h: 3 + Math.random() * 5,
+      rot: Math.random() * 6.28, vr: (Math.random() - .5) * .35, tilt: Math.random() * 6.28, vt: .08 + Math.random() * .12,
+      c: cols[(Math.random() * cols.length) | 0] });
+    const s = Math.min(1.25, Math.max(.75, Math.sqrt(H / 800)));
+    // Ecke unten: schräg nach oben zur Mitte; Ecke oben: schräg nach unten zur Mitte
+    const corner = (left, top, n) => {
+      const dir = left ? 1 : -1, x = left ? -5 : W + 5;
+      for (let k = 0; k < n; k++) {
+        if (top) {
+          // Winkel unter der Waagerechten, zur Bildmitte hin
+          const a = 0.1 + Math.random() * 0.9, v = (8 + Math.random() * 14) * s;
+          piece(x, -10, dir * Math.cos(a) * v, Math.sin(a) * v * 0.5 + 1);
+        } else {
+          const a = -Math.PI / 2 + dir * (0.25 + Math.random() * 0.55), v = (9 + Math.random() * 11) * s;
+          piece(x, H + 10, Math.cos(a) * v, Math.sin(a) * v * 1.25);
+        }
+      }
+    };
+    const rain = n => { for (let k = 0; k < n; k++) piece(Math.random() * W, -20 - Math.random() * 120, (Math.random() - .5) * 2, 1 + Math.random() * 2); };
+    const id = ++confettiRun, t0 = performance.now();
+    const at = (ms, f) => setTimeout(() => { if (id === confettiRun) f(); }, ms);
+    let last = 450;
+    if (big) {
+      const n = W < 600 ? 90 : 140;
+      const plan = [[0, 1, 0], [0, 0, 0], [700, 1, 1], [700, 0, 1], [1500, 0, 0], [1800, 1, 0], [2500, 0, 1], [2800, 1, 1], [3600, 1, 0], [3600, 0, 0]];
+      for (const [ms, left, top] of plan) at(ms, () => corner(!!left, !!top, n));
+      at(4300, () => rain(W < 600 ? 120 : 200));
+      last = 4300;
+    } else {
+      corner(true, false, 110); corner(false, false, 110);
+      at(450, () => rain(90));
+    }
+    const limit = big ? 12000 : 7000;
+    (function frame(t) {
+      if (id !== confettiRun) return;
+      ctx.clearRect(0, 0, W, H);
+      let alive = 0;
+      for (const p of parts) {
+        p.vy += 0.32; p.vx *= 0.985; p.vy *= 0.985;
+        p.x += p.vx + Math.sin(p.tilt) * 0.6; p.y += p.vy; p.rot += p.vr; p.tilt += p.vt;
+        if (p.y < H + 30) alive++;
+        else continue;
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.scale(1, Math.cos(p.tilt));
+        ctx.strokeStyle = p.c; ctx.lineWidth = 2; ctx.lineJoin = "round";
+        ctx.beginPath(); ctx.moveTo(-p.w, -p.h);
+        for (let q = 1; q < 6; q++) ctx.lineTo(-p.w + q * p.w * 0.4, q % 2 ? p.h : -p.h);
+        ctx.stroke(); ctx.restore();
+      }
+      if ((alive && t - t0 < limit) || t - t0 < last + 600) requestAnimationFrame(frame);
+      else { ctx.clearRect(0, 0, W, H); cv.hidden = true; }
+    })(t0);
+  }
+
+  const fmt = s => { const h = (s / 3600) | 0, m = ((s % 3600) / 60) | 0, x = s % 60; const mm = String(m).padStart(2, "0") + ":" + String(x).padStart(2, "0"); return h ? h + ":" + mm : mm; };
+
+  function render() {
+    const pg = H ? H.pages[H.page] : null;
+    const hF = pg ? new Set(pg.focus) : null, hA = pg ? new Set(pg.areas) : null;
+    const sel = pg ? -1 : S.sel, sv = sel >= 0 ? S.grid[sel] : 0;
+    const counts = new Array(10).fill(0);
+    let open = 0;
+    for (let i = 0; i < 81; i++) {
+      const v = S.grid[i], el = cells[i];
+      if (v && v === S.solution[i]) counts[v]++;
+      if (v !== S.solution[i]) open++;
+      const peer = sel >= 0 && i !== sel && (RI[i] === RI[sel] || CI[i] === CI[sel] || BI[i] === BI[sel]);
+      const err = showErr && v && !S.puzzle[i] && v !== S.solution[i];
+      el.className = "cell" + (S.puzzle[i] ? " given" : "") + (i === sel ? " sel" : "")
+        + (peer ? " peer" : "") + (sv && v === sv && i !== sel ? " same" : "") + (err ? " err" : "")
+        + (el.classList.contains("pop") ? " pop" : "")
+        + (pg ? (hA.has(i) ? " h-area" : "") + (hF.has(i) ? " h-focus" : "") + (i === pg.target ? " h-target" : "") : "");
+      if (pg && i === pg.target && pg.show) el.innerHTML = '<span class="h-show">' + Sketch.digit(pg.show, i) + "</span>";
+      else if (pg && !v && pg.marks[i]) {
+        let h = '<span class="notes">';
+        for (let d = 1; d <= 9; d++) { const m = pg.marks[i].find(x => x.d === d); h += m ? '<span class="' + m.c + '">' + Sketch.digit(d, i) + "</span>" : "<span></span>"; }
+        el.innerHTML = h + "</span>";
+      }
+      else if (v) { if (el.dataset.v !== String(v) || !el.querySelector(":scope > .sk")) el.innerHTML = Sketch.digit(v, i); }
+      else if (S.notes[i]) {
+        let h = '<span class="notes">';
+        for (let d = 1; d <= 9; d++) h += "<span>" + (S.notes[i] & (1 << d) ? Sketch.digit(d, i) : "") + "</span>";
+        el.innerHTML = h + "</span>";
+      } else el.textContent = "";
+      el.dataset.v = v || "";
+      el.setAttribute("aria-label", ROWS[RI[i]] + (CI[i] + 1) + (v ? ", " + v : ", leer") + (S.puzzle[i] ? ", vorgegeben" : ""));
+      el.tabIndex = i === (sel >= 0 ? sel : 0) ? 0 : -1;
+    }
+    for (let d = 1; d <= 9; d++) {
+      const left = 9 - counts[d];
+      padBtns[d].querySelector("small").textContent = left || "";
+      padBtns[d].disabled = S.done || (left === 0 && !S.notesMode);
+      padBtns[d].classList.toggle("complete", left === 0);
+      padBtns[d].setAttribute("aria-label", d + ", noch " + left + " offen");
+    }
+    $("a-notes").setAttribute("aria-pressed", String(S.notesMode));
+    $("a-undo").disabled = S.done || !history.length || !!H;
+    $("a-erase").disabled = $("a-notes").disabled = !!H;
+    $("a-hint").setAttribute("aria-pressed", String(!!H));
+    $("a-hint").disabled = S.done;
+    renderHint();
+    if (drawn !== S.sheet) {
+      const g = $("grid-lines");
+      drawn = S.sheet;
+      Sketch.grid(g, +S.sheet || 1);
+      g.classList.add("draw");
+    }
+    $("s-title").textContent = "Sudoku " + LEVELS[S.level].name;
+    $("s-sheet").textContent = S.sheet;
+    $("s-time").textContent = fmt(S.seconds);
+    $("s-cell").textContent = sel >= 0 ? ROWS[RI[sel]] + (CI[sel] + 1) : "–";
+    $("s-open").textContent = open + " / 81";
+    $("s-err").textContent = S.mistakes;
+    $("s-hint").textContent = S.hints;
+    $("win").hidden = !S.done;
+    $("pause-ov").hidden = !paused;
+    $("pause").innerHTML = paused ? PLAY_ICON : PAUSE_ICON;
+    $("pause").setAttribute("aria-label", paused ? "Weiter" : "Pause");
+    $("pause").disabled = S.done;
+    if (S.done) $("win-text").textContent = "Blatt " + S.sheet + ", " + LEVELS[S.level].name + ", in " + fmt(S.seconds) + " mit " + S.mistakes + " Fehlern und " + S.hints + " Hinweisen." + (S.rewards ? " Abnahmen unterwegs: " + S.rewards + "." : "") + (S.newBest ? " Neue Bestzeit." : "");
+    renderLevels();
+  }
+
+  function renderLevels() {
+    for (const k in levelBtns) levelBtns[k].setAttribute("aria-pressed", String(k === pendingLevel));
+  }
+
+  function disarm() {
+    clearTimeout(armTimer);
+    const b = $("new");
+    b.classList.remove("armed");
+    b.textContent = "Neues Spiel";
+  }
+
+  $("new").addEventListener("click", () => {
+    const b = $("new");
+    const progress = !S.done && S.grid.some((v, i) => v && !S.puzzle[i]);
+    if (progress && !b.classList.contains("armed")) {
+      b.classList.add("armed");
+      b.textContent = "Laufendes Spiel verwerfen?";
+      armTimer = setTimeout(disarm, 4000);
+      return;
+    }
+    disarm();
+    newGame(pendingLevel);
+  });
+  $("logo").addEventListener("click", () => confetti(true));
+  $("win-new").addEventListener("click", () => newGame(pendingLevel));
+  $("a-undo").addEventListener("click", undo);
+  $("a-erase").addEventListener("click", erase);
+  $("a-hint").addEventListener("click", () => { if (H) closeHint(); else openHint(); });
+  $("hint-x").addEventListener("click", () => closeHint());
+  $("hint-prev").addEventListener("click", hintPrev);
+  $("hint-next").addEventListener("click", hintNext);
+  $("a-notes").addEventListener("click", () => { if (!S || busy || paused || H) return; S.notesMode = !S.notesMode; render(); save(); });
+  $("show-err").addEventListener("change", e => { showErr = e.target.checked; render(); save(); });
+
+  document.addEventListener("keydown", e => {
+    if (!S || e.target.closest("input, select, textarea") || !$("stats").hidden) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key;
+    if (/^[1-9]$/.test(k)) { input(+k); return; }
+    if (k === "Backspace" || k === "Delete" || k === "0") { erase(); e.preventDefault(); return; }
+    if (H) {
+      if (k === "Escape" || k === "h" || k === "H") closeHint();
+      else if (k === "ArrowRight" || (k === "Enter" && !e.target.closest("#hintbox button"))) { e.preventDefault(); hintNext(); }
+      else if (k === "ArrowLeft") { e.preventDefault(); hintPrev(); }
+      return;
+    }
+    if (k === "p" || k === "P") { togglePause(); return; }
+    if (busy || paused) return;
+    if (k === "n" || k === "N") { S.notesMode = !S.notesMode; render(); return; }
+    if (k === "h" || k === "H") { openHint(); return; }
+    const mv = { ArrowUp: -9, ArrowDown: 9, ArrowLeft: -1, ArrowRight: 1 }[k];
+    if (mv !== undefined) {
+      e.preventDefault();
+      let i = S.sel < 0 ? 40 : S.sel;
+      let r = RI[i], c = CI[i];
+      if (mv === -9) r = (r + 8) % 9; else if (mv === 9) r = (r + 1) % 9;
+      else if (mv === -1) c = (c + 8) % 9; else c = (c + 1) % 9;
+      select(r * 9 + c);
+      if (boardEl.contains(document.activeElement)) cells[S.sel].focus();
+    }
+  });
+
+  setInterval(() => {
+    if (!S || S.done || busy || paused || H || document.hidden) return;
+    S.seconds++;
+    $("s-time").textContent = fmt(S.seconds);
+    if (S.seconds % 5 === 0) save();
+  }, 1000);
+
+  // Darstellung: wie Gerät, hell oder dunkel; Wahl wird gespeichert
+  const THEME_KEY = "sudoku-skizze-theme";
+  const root = document.documentElement;
+  const hostTheme = root.getAttribute("data-theme");
+  const THEMES = {
+    auto:  { next: "light", label: "Auto" },
+    light: { next: "dark",  label: "Hell" },
+    dark:  { next: "auto",  label: "Dunkel" }
+  };
+  let themeMode = "auto";
+  try { const t = localStorage.getItem(THEME_KEY); if (THEMES[t]) themeMode = t; } catch (_) {}
+  function applyTheme() {
+    if (themeMode === "auto") { if (hostTheme) root.setAttribute("data-theme", hostTheme); else root.removeAttribute("data-theme"); }
+    else root.setAttribute("data-theme", themeMode);
+    const T = THEMES[themeMode], b = $("theme");
+    b.innerHTML = Sketch.icon(themeMode) + "<span>" + T.label + "</span>";
+    b.title = "Darstellung: " + T.label + " (tippen zum Wechseln)";
+  }
+  $("theme").addEventListener("click", () => {
+    themeMode = THEMES[themeMode].next;
+    try { localStorage.setItem(THEME_KEY, themeMode); } catch (_) {}
+    applyTheme();
+  });
+  applyTheme();
+
+  // Pause: Uhr anhalten, Blatt abdecken
+  const PAUSE_ICON = Sketch.icon("pause");
+  const PLAY_ICON = Sketch.icon("play");
+  function togglePause() {
+    if (!S || busy || S.done || H) return;
+    paused = !paused;
+    render();
+    if (!paused) cells[S.sel >= 0 ? S.sel : 40].focus({ preventScroll: true });
+  }
+  $("pause").addEventListener("click", togglePause);
+  $("resume").addEventListener("click", togglePause);
+
+  // Bauakte: Statistik auf diesem Gerät
+  const STATS_KEY = "sudoku-skizze-bauakte";
+  function blankStats() {
+    const levels = {};
+    for (const k in LEVELS) levels[k] = { started: 0, solved: 0, best: 0, total: 0 };
+    return { levels, streak: 0, bestStreak: 0, rewards: 0 };
+  }
+  function loadStats() {
+    const b = blankStats();
+    try {
+      const s = JSON.parse(localStorage.getItem(STATS_KEY) || "null");
+      if (s && s.levels) {
+        for (const k in LEVELS) Object.assign(b.levels[k], s.levels[k] || {});
+        b.streak = s.streak || 0; b.bestStreak = s.bestStreak || 0; b.rewards = s.rewards || 0;
+      }
+    } catch (_) {}
+    return b;
+  }
+  let stats = loadStats();
+  function saveStats() { try { localStorage.setItem(STATS_KEY, JSON.stringify(stats)); } catch (_) {} }
+  function recordWin() {
+    const L = stats.levels[S.level];
+    const newBest = L.solved === 0 || S.seconds < L.best;
+    L.solved++; L.total += S.seconds;
+    if (newBest) L.best = S.seconds;
+    if (S.mistakes === 0) { stats.streak++; stats.bestStreak = Math.max(stats.bestStreak, stats.streak); }
+    else stats.streak = 0;
+    saveStats();
+    return newBest && L.solved > 1;
+  }
+  function renderStats() {
+    let solved = 0;
+    for (const k in LEVELS) solved += stats.levels[k].solved;
+    const rows = Object.entries(LEVELS).map(([k, L]) => {
+      const v = stats.levels[k];
+      return "<tr><th scope=\"row\">" + L.name + "</th><td>" + v.solved + " / " + v.started + "</td><td>" + (v.solved ? fmt(v.best) : "–") + "</td><td>" + (v.solved ? fmt(Math.round(v.total / v.solved)) : "–") + "</td></tr>";
+    }).join("");
+    $("stats-body").innerHTML =
+      '<div class="tiles">' +
+        '<div><span class="label">Blätter gelöst</span><span class="v">' + solved + '</span></div>' +
+        '<div><span class="label">Serie ohne Fehler</span><span class="v">' + stats.streak + ' <small>Rekord ' + stats.bestStreak + '</small></span></div>' +
+        '<div><span class="label">Abnahmen</span><span class="v">' + stats.rewards + '</span></div>' +
+      '</div>' +
+      '<div class="tbl"><table><thead><tr><th scope="col">Stufe</th><th scope="col">Gelöst / begonnen</th><th scope="col">Bestzeit</th><th scope="col">Schnitt</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+  }
+  let statsArm = null;
+  function openStats() { renderStats(); $("stats").hidden = false; $("stats-close").focus(); }
+  function closeStats() { $("stats").hidden = true; resetStatsArm(); $("stats-btn").focus(); }
+  function resetStatsArm() { clearTimeout(statsArm); statsArm = null; const b = $("stats-reset"); b.classList.remove("armed"); b.textContent = "Bauakte leeren"; }
+  $("stats-btn").addEventListener("click", openStats);
+  $("stats-close").addEventListener("click", closeStats);
+  $("stats").addEventListener("click", e => { if (e.target === $("stats")) closeStats(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("stats").hidden) closeStats(); });
+  $("stats-reset").addEventListener("click", () => {
+    const b = $("stats-reset");
+    if (!statsArm) { b.classList.add("armed"); b.textContent = "Wirklich alles löschen?"; statsArm = setTimeout(resetStatsArm, 4000); return; }
+    stats = blankStats(); saveStats(); resetStatsArm(); renderStats();
+  });
+
+  const KEY = "sudoku-skizze-v1";
+  function snapshot() { return S ? { game: S, showErr } : {}; }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(snapshot())); } catch (_) {} }
+  function load() { try { return JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (_) { return {}; } }
+  function valid(g) { return g && Array.isArray(g.puzzle) && g.puzzle.length === 81 && Array.isArray(g.solution) && LEVELS[g.level]; }
+
+  // Zeilenhöhen des Spielfelds auf die rechte Spalte übertragen
+  const panelEl = $("panel"), wide = matchMedia("(min-width: 761px)");
+  function syncRows() {
+    if (!wide.matches) { panelEl.style.gridTemplateRows = ""; return; }
+    const ys = [0];
+    for (let r = 1; r < 9; r++) {
+      const a = cells[(r - 1) * 9], b = cells[r * 9];
+      ys.push((a.offsetTop + a.offsetHeight + b.offsetTop) / 2);
+    }
+    ys.push(boardEl.offsetHeight);
+    const rows = [];
+    for (let k = 1; k < ys.length; k++) rows.push((ys[k] - ys[k - 1]).toFixed(2) + "px");
+    panelEl.style.gridTemplateRows = rows.join(" ") + " auto auto";
+  }
+  if (window.ResizeObserver) new ResizeObserver(() => { syncRows(); placeFrame(); }).observe(boardEl);
+  wide.addEventListener?.("change", syncRows);
+  syncRows();
+
+  Sketch.scan(document);
+  Sketch.watch($("log"), fxLayer, $("stats-body"));
+
+  function start(data) {
+    const d = data && valid(data.game) ? data : load();
+    if (typeof d.showErr === "boolean") { showErr = d.showErr; $("show-err").checked = showErr; }
+    if (valid(d.game)) { S = d.game; pendingLevel = S.level; render(); }
+    else newGame(d.game && LEVELS[d.game.level] ? d.game.level : "mittel");
+  }
+  window.claude?.hot?.snapshot?.(snapshot);
+  window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+})();
+</script>
+<script>
+if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+</script>
+</body>
+</html>
